@@ -106,7 +106,11 @@ jobs:
 # ──────────────────────────────────────────────────────────────────────────────
   cross-compile-arm:
     name: cross-compile (arm64)
-    runs-on: ubuntu-latest
+    # Pinned to 24.04 (noble), not ubuntu-latest. ubuntu-latest moved to 26.04, where
+    # enabling arm64 as a foreign architecture makes apt downgrade ~70 amd64 packages
+    # (the ports mirror lags the amd64 mirror) and the install aborts. The multiarch
+    # source fix below was written and tested for noble.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4
