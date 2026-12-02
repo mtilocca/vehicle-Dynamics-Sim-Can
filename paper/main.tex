@@ -1,0 +1,55 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{url}
+\usepackage{cite}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric,calc,backgrounds}
+
+% ---------------------------------------------------------------
+% Draft markers. They are deliberately loud: grep for TODO before
+% submission; the build must show none.
+% \todo{what is blocked and why}   unfinished or blocked claim
+% \needcite{topic}                 a citation is clearly needed (not yet verified)
+% ---------------------------------------------------------------
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\newcommand{\needcite}[1]{\textcolor{blue}{\textbf{[cite: #1]}}}
+\newcommand{\placeholder}[1]{\textcolor{magenta}{\textbf{[#1]}}}
+
+\newcommand{\sysname}{\placeholder{SIMNAME}}   % project name undecided
+\input{generated/e3_summary.tex} % written by scripts/plot_e3.py
+
+\begin{document}
+
+\title{An Open, Low-Cost, Single-Source Simulator for Heavy-Duty Electric Vehicles:\\
+Linux Software-in-the-Loop and a 10\,ms Hard-Timed Loop on a Microcontroller\\
+\large (DRAFT --- working title; not for circulation)}
+
+\author{\IEEEauthorblockN{Mario Tilocca}
+\IEEEauthorblockA{\placeholder{affiliation}\\
+\placeholder{email}}
+\and
+\IEEEauthorblockN{\placeholder{Co-author}}
+\IEEEauthorblockA{Curtin University\\
+\placeholder{email}}}
+
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/background}
+\input{sections/architecture}
+\input{sections/models}
+\input{sections/verification}
+\input{sections/realtime}
+\input{sections/cost}
+\input{sections/limitations}
+\input{sections/conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{literature/refs}
+
+\end{document}

@@ -16,7 +16,7 @@ The core motion model integrates longitudinal velocity, lateral velocity, and ya
 - Four-wheel independent torque distribution
 - Gear selector: Forward / Neutral / Reverse
 
-**Validated against:** standard vehicle dynamics benchmarks, cusp manoeuvres, and step-steer responses.
+**Verified against:** analytical bicycle-model theory and an independent Python re-implementation (step-steer, constant-radius and braking manoeuvres); see `experiments/REPORT_E1.md`. Not yet validated against measured vehicle data.
 
 ---
 

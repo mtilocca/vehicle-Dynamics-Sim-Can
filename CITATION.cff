@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "Heavy-duty electric vehicle plant simulator (host SIL and Zephyr/STM32H753 firmware)"
+authors:
+  - family-names: "Tilocca"
+    given-names: "Mario"
+repository-code: "https://github.com/mtilocca/vehicle-Dynamics-Sim-Can"
+license: Apache-2.0
+# TODO(author): fill in before release; deliberately left unset so no unsourced value is published.
+# version: TODO
+# date-released: TODO   # format YYYY-MM-DD
+# doi: TODO             # e.g. a Zenodo DOI, once a release is archived

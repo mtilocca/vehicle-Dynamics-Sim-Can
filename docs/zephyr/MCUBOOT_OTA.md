@@ -1,5 +1,11 @@
 # MCUboot Secure Bootloader & OTA Firmware Update
 
+!!! warning "Signing algorithm in the built images"
+    This page describes ECDSA-P256, which is what `sysbuild/mcuboot.conf` requests. Sysbuild overrides
+    it: the images actually built and verified use **RSA-2048** with MCUboot's test key
+    (`root-rsa-2048.pem`). See [MCUboot signing & flash recovery](../mcuboot_signing_and_flash_recovery.md)
+    and [Build, Flash & OTA](BUILD_AND_OTA.md#signing-key). The slot0 / slot1 size is **640 KB**.
+
 **Phases 3a and 3b — STM32H753ZI / Nucleo-H753ZI**
 
 ---
@@ -108,7 +114,7 @@ sequenceDiagram
     participant MCU as MCUboot (next boot)
     participant App as New Application
 
-    Dev->>HTTP: POST /api/firmware\nAuthorization: Bearer <token>\nContent-Type: application/octet-stream\nBody: zephyr.signed.bin (292 KB)
+    Dev->>HTTP: POST /api/firmware\nContent-Type: application/octet-stream\nBody: zephyr.signed.bin (292 KB)
     HTTP->>HTTP: Validate Content-Length\n(≤ 640 KB)
     HTTP->>HTTP: Lock g_ota_mutex
     HTTP->>Flash: flash_img_init_id(slot1_partition)
@@ -121,7 +127,7 @@ sequenceDiagram
     HTTP-->>Dev: {"status":"ok","bytes":292772}
     HTTP->>HTTP: Unlock g_ota_mutex
 
-    Dev->>HTTP: POST /api/reboot\nAuthorization: Bearer <token>
+    Dev->>HTTP: POST /api/reboot
     HTTP-->>Dev: {"status":"rebooting"}
     HTTP->>HTTP: zsock_close → k_msleep(200)\n→ sys_reboot(COLD)
 
@@ -202,12 +208,10 @@ west flash
 **Subsequent updates (OTA, no JTAG needed):**
 ```bash
 # After building a new signed app:
-TOKEN=$(grep -oP '(?<=")[0-9a-f]{64}' zephyr/src/http/http_auth.hpp)
 curl -X POST http://192.168.1.80/api/firmware \
-     -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/octet-stream" \
      --data-binary @build/zephyr/zephyr/zephyr.signed.bin
-curl -X POST http://192.168.1.80/api/reboot -H "Authorization: Bearer $TOKEN"
+curl -X POST http://192.168.1.80/api/reboot
 ```
 
 **Verify OTA succeeded (UART):**

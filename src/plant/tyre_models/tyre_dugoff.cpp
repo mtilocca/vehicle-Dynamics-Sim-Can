@@ -106,7 +106,7 @@ TyreForces TyreDugoff::compute_forces(
     // Friction limit verification — debug builds only.
     // Compiled out at LOG_DEFAULT_LEVEL=3 (INF); avoids a std::sqrt per wheel
     // per step on the Cortex-M7 hot path.
-    LOG_DBG("[TyreDugoff] F=(%.0f,%.0f) N, limit=%.0f N",
+    LOG_DEBUG("[TyreDugoff] F=(%.0f,%.0f) N, limit=%.0f N",
             forces.Fx, forces.Fy, mu * Fz);
 
     return forces;

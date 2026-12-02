@@ -15,18 +15,17 @@ set(APP_SRCS
     src/main.cpp
 )
 
-# Phase 1: shell, LED, HTTP server (now HTTPS)
+# Phase 1: shell, LED, HTTP server (plain HTTP, no auth)
 list(APPEND APP_SRCS src/shell/debug_cmds.cpp)
 list(APPEND APP_SRCS src/led/led_task.cpp)
 list(APPEND APP_SRCS
     src/http/http_server.cpp
     src/http/http_cmd.cpp
     src/http/http_page.cpp
-    src/http/http_session.cpp
     src/http/http_ota.cpp
 )
 
-# Phase 3c: common TLS credentials library (HTTPS + future MQTTS)
+# Phase 3c: TLS credentials library (used by the MQTTS client)
 list(APPEND APP_SRCS src/tls/tls_creds.cpp)
 
 # Phase 3: CAN RX thread
@@ -42,6 +41,9 @@ list(APPEND APP_SRCS
     src/plant/plant_thread.cpp
     src/can/can_tx.cpp
 )
+
+# E3 timing / E2 replay (compiled to nothing unless enabled in Kconfig)
+list(APPEND APP_SRCS src/plant/plant_timing.cpp src/plant/replay.cpp)
 
 # Auxiliary threads
 list(APPEND APP_SRCS

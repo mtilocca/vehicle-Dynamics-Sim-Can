@@ -50,7 +50,7 @@ flowchart TD
 - ✅ **Point mass** - No pitch/roll dynamics (2D planar motion)
 - ✅ **Quasi-static battery** - No thermal dynamics
 
-**Rationale:** These assumptions reduce complexity while maintaining sufficient fidelity for trajectory planning, sensor fusion algorithm development, and control system validation.
+**Rationale:** These assumptions reduce complexity while maintaining sufficient fidelity for trajectory planning, sensor fusion algorithm development, and control system verification.
 
 ---
 
@@ -747,11 +747,11 @@ max_discharge_power_kW = 2000.0;
 
 ---
 
-## Validation & Testing
+## Verification & Testing
 
 ### Unit Tests
 
-Each subsystem includes validation:
+Each subsystem includes verification tests:
 
 ```bash
 ./build/test/test_subsystem_manager
@@ -775,20 +775,33 @@ python3 sim_plotter.py sim_out.csv
 **Expected behavior:**
 - Acceleration: SOC decreases, velocity increases linearly
 - Coasting: Velocity decreases due to drag/rolling resistance
-- Braking: Regen power flows back to battery, SOC increases
+- Braking (pedal): friction braking only; no energy returns to the battery (verified, finding F7 in `experiments/REPORT_E1.md`). Regeneration occurs only through the lift-off coast drag torque
 - Steering: Yaw rate matches commanded steering angle
 
-### Physical Validation
+### Physical Validation (PLACEHOLDER, to be regenerated)
 
-Compare simulation to real-world expectations:
+> **Status: no validation against measured vehicle data exists yet.** The table that used to be here
+> (0-100 km/h 4.2 s, 216 km/h, 6.4 m turning radius, 60 kWh pack, 420 km range) described a passenger car
+> and does not match any current configuration, so it was removed. Do not reintroduce "expected real-world"
+> numbers without a cited source or measured data.
+>
+> Regenerate performance figures from `config/vehicles/heavy_truck.yaml` and
+> `config/vehicles/performance_ev.yaml` with `bash experiments/run_e1.sh` (outputs in `experiments/out/`,
+> discussion in `experiments/REPORT_E1.md`). Note that `performance_ev.yaml` does not define CG height, yaw
+> inertia, tyres or steering, so the plant struct defaults are used for those (see the report).
 
-| Metric | Simulation | Expected | Status |
-|--------|------------|----------|--------|
-| 0-100 km/h | 4.2 s | 3.5-5.0 s | ✅ |
-| Top speed | 216 km/h | 200-250 km/h | ✅ |
-| Turning radius (35°) | 6.4 m | 6.0-7.0 m | ✅ |
-| Regen efficiency | 65% | 60-70% | ✅ |
-| Battery range (60 kWh) | 420 km | 400-500 km | ✅ |
+Verification only (self-consistency against closed-form bicycle theory, from the E1 run on this repository;
+**not** validation):
+
+| Metric | heavy_truck (7 m/s) | theory | performance_ev (12 m/s) | theory |
+|--------|---------------------|--------|-------------------------|--------|
+| Steady-state radius at 3 deg steer | 177.9 m | 177.3 m | 61.2 m | 61.1 m |
+| Understeer gradient K [rad/(m/s^2)] | 0.0615 | 0.0609 | 0.00169 | 0.00165 |
+| Step-steer yaw rate, RMS error vs linear model | 0.13 % of r_ss | n/a | 10.8 % of r_ss (known finding F3) | n/a |
+| Coast-regen energy stored / motor-shaft energy | 0.65 | 0.65 (regen_efficiency_active) | 0.85 | 0.85 |
+
+Still to be generated (placeholders): time 0 to v_max at full torque, top speed (power limited), minimum
+turning radius at full lock, braking distance from v_max, energy per km on a defined cycle.
 
 ---
 
@@ -831,5 +844,5 @@ Compare simulation to real-world expectations:
 
 ---
 
-**Document Status:** Complete and validated  
+**Document Status:** Partially outdated (describes the kinematic bicycle layer, not the current 3-DOF Dugoff model); see experiments/REPORT_E1.md for the current verification evidence  
 **Next Review:** Q2 2025 (post-HIL integration)

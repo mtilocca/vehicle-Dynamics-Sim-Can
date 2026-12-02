@@ -130,6 +130,27 @@ target_compile_definitions(test_smoke PRIVATE
     SIM_MAIN_PATH="${CMAKE_BINARY_DIR}/src/sim/sim_main"
 )
 
+# ============================================================================
+# Test 14: Analytical verification (E1) — bicycle theory, friction circle,
+#          energy balance, step-steer vs linearised model.  Runs for both
+#          config/vehicles/*.yaml (read by test/support/hdv_support.hpp).
+# ============================================================================
+add_gtest_test(test_plant_analytical
+    LIBRARIES plant utils
+)
+target_include_directories(test_plant_analytical PRIVATE ${CMAKE_SOURCE_DIR}/test)
+target_compile_definitions(test_plant_analytical PRIVATE
+    HDV_CONFIG_DIR="${CMAKE_SOURCE_DIR}/config/vehicles"
+)
+
+# ============================================================================
+# E1 scenario runner (not a test): deterministic open-loop manoeuvres written to CSV
+# for experiments/run_e1.sh.  Sources live in tools/e1_runner/.
+# ============================================================================
+add_executable(e1_runner ${CMAKE_SOURCE_DIR}/tools/e1_runner/e1_runner.cpp)
+target_include_directories(e1_runner PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/test)
+target_link_libraries(e1_runner PRIVATE plant utils)
+
 # ---------------------------------------------------------------------------
 message(STATUS "Test suite configured (GoogleTest):")
 message(STATUS "  1  plant_state_packer  2  subsystem_manager  3  vehicle_config")

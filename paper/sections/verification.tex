@@ -1,0 +1,96 @@
+\section{Verification Methodology and Results}\label{sec:verification}
+
+\textbf{Terminology.} We use \emph{verified} for self-consistency and
+cross-checks (closed-form theory, conservation laws, independent
+re-implementation) and reserve \emph{validated} for comparison with measured
+vehicle data. \emph{Nothing in this paper is validated}: no measured data exist yet.
+
+All results come from \texttt{experiments/run\_e1.sh} and the project test suite
+(Release build, GCC, Linux, $\Delta t=10$\,ms unless stated, 2026-11-10); the
+plant has no randomness and a rerun gives identical output. Two vehicle
+configurations are used: a 218\,t truck and a 2.2\,t EV. The EV file lacks
+CG height, yaw inertia, tyres, wheel inertia and steering, so compiled-in
+defaults apply and EV results describe ``the plant with defaults'' (F2).
+Speed is held by a PI controller on motor torque.
+\todo{Configuration provenance: the simulator does not load the YAML at all (F1),
+so even the ``truck'' runs use compiled-in constants that merely equal the
+YAML values in the fields compared. Re-run after F1 is fixed.}
+
+\subsection{Analytical tests}
+Tolerances were fixed before running. Table~\ref{tab:analytical} summarises the 11
+passing tests (1 skipped, 12 known-fail tests kept disabled with numbers; no tolerance
+was loosened).
+
+\begin{table}[t]
+\caption{Analytical tests (truck / EV). Values from REPORT\_E1.md Sec.~3.1.}
+\label{tab:analytical}
+\centering\footnotesize
+\begin{tabular}{p{2.6cm}p{2.4cm}p{2.1cm}}
+\toprule
+Test & Truck & EV \\
+\midrule
+Steady cornering vs bicycle theory (yaw rate error) & $-0.09\,\%$ (1\textdegree), $-0.30\,\%$ (3\textdegree) & $-0.16\,\%$, $-0.19\,\%$ \\
+Friction-circle bound, tyre level (max $|F|/\mu F_z$) & 0.942 & 0.994 \\
+Friction-circle bound, vehicle level & 0.685 & 0.967 \\
+Energy balance, acceleration (identity error) & $5\times10^{-7}$ & $2\times10^{-7}$ \\
+Energy balance, regen/coast (stored/removed) & 0.76 & 0.90 \\
+Step-steer vs linear model (RMS / peak of $r_{ss}$) & 0.13\,\% / 0.16\,\% & skipped (F3): 10.8\,\% / 25.6\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The understeer gradient of the truck from the plant is 0.0615 against 0.0609\,rad/(m/s$^2$)
+from theory. For the EV, the step-steer mismatch is attributed to the hard-coded wheel inertia:
+replaying logged inputs through the independent reference with $I_w=1000/100/10/1$\,kg\,m$^2$
+gives 12.9/3.0/0.44/0.26\,\% RMS error (F3).
+\todo{The friction-circle test passes, but it tests a bound the tyre model is designed to
+enforce; it says nothing about realism of the friction limit (F11).}
+
+\subsection{Independent reference implementation}
+A Python re-implementation of the documented equations (written from the
+documents, using the C++ only for constants the documents omit) was compared to the C++ plant on
+eight scenarios. For the truck steering manoeuvres all vehicle states agree within
+0.18\,\% of peak; for the EV within 1.1\,\%; wheel speeds under traction differ by up
+to 2.7\,\% because of D2. Replacing the code's slip denominator by the document's cuts
+the truck-acceleration rear wheel-speed RMS from 0.483 to 0.016\,rad/s, whereas applying
+the document's tyre scaling (D3) breaks the 10\textdegree\ response (yaw-rate RMS 54\,\% of peak).
+\textbf{Independence caveat:} the reference was written by an author who had already read
+the C++, so it shares that author's reading of the code. \todo{A second reviewer should
+check the reference against the LaTeX model documents; until then describe this as
+``cross-check'', not ``independent proof''.}
+
+\subsection{Sensitivity}
+For a 10\textdegree\ step steer at 7\,m/s (truck), $\pm10$/$\pm20$\,\% changes in CG height move
+the steady yaw rate by at most 0.12\,\%; yaw inertia changes it by at most 0.016\,\% but moves the
+rise time by $\pm$ 9.9/19.7\,\%; changing $\mu$ by $\pm20$\,\% changes nothing
+(identical to 15 digits), because the Dugoff limit is never reached laterally (F11).
+\todo{The sensitivity study is uninformative about $\mu$ and cornering limits until F11 is addressed;
+a longitudinal-saturation manoeuvre is needed for a $\mu$ study.}
+
+\subsection{Integrator limits at 10\,ms}
+Tyre forces are algebraic, so the only fast dynamics is the wheel-slip loop with time constant
+$\tau_w=I_w v/(C_x(F_z)R^2)$: 7.5\,ms (front) and 9.2\,ms (rear) for the truck at 7\,m/s.
+Forward Euler is stable only for $\Delta t<2\tau_w$, i.e.\ at 10\,ms below 4.67\,m/s (front)
+and 3.81\,m/s (rear). The measured limit matches: at 10\,ms, tyre-force excursions of
+220--270\,kN appear for initial speeds up to 4.5\,m/s (front) and 3.5\,m/s (rear), and the response
+is clean from 5\,m/s; at 1\,ms it is clean from 1.5\,m/s. Against a 0.5\,ms run, the 10\,ms
+step-steer error is at most 0.22\,\% of peak yaw rate (truck) and 3.8\,\% (EV).
+We conclude that 10\,ms is adequate for cornering at $\ge5$\,m/s and \emph{not} for
+launch or stop-and-go.
+\todo{This is a statement about the current wheel inertia and tyre stiffness
+(F3, F11); with realistic stiffness $\tau_w$ shrinks and the stable region moves.
+Re-derive after parameters are fixed.}
+
+\subsection{CAN scaling check}
+The CSV and DBC maps agree. The torque command range is $\pm300\,000$\,Nm at 10\,Nm/bit,
+2.07 times the truck's limit; several signal ranges are not representable in the declared
+bit widths (e.g.\ GNSS altitude maximum, brake temperature maximum, EV motor speed) and
+F8 would push motor power and battery current out of range, with the packer casting to
+\texttt{int16} without saturation. These are listed as
+limitations rather than results.
+
+\subsection{What this section does not show}
+Comparison with measured data (tyres, friction, brakes, losses, battery); combined slip
+near the friction limit; reverse, low-speed ($<5$\,m/s), standstill damping and cusp manoeuvres;
+equivalence of the MCU and host builds (E2, designed in docs/zephyr/E2\_REPLAY.md, never run);
+the sensor models.

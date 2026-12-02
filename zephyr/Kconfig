@@ -22,4 +22,36 @@ config HDV_MQTT_BROKER_PORT
 	help
 	  Default broker port (1883 = plaintext MQTT).
 
+config HDV_PLANT_TIMING
+	bool "Plant-step timing instrumentation (DWT cycle counter)"
+	default n
+	depends on CPU_CORTEX_M7
+	help
+	  Measures, with the Cortex-M7 DWT->CYCCNT register, the execution time
+	  of PlantModel::step() and of the whole plant-loop iteration, the
+	  release jitter (period error against the 10 ms timer) and deadline
+	  misses. Adds two cycle-counter reads per iteration plus a handful of
+	  integer operations (no logging, no locks, no allocation in the loop).
+	  Results are read through the UART shell: 'timing', 'timing hist',
+	  'timing reset'. See docs/zephyr/E3_TIMING.md.
+
+config HDV_REPLAY
+	bool "E2 scripted-command replay and state recorder"
+	default n
+	help
+	  Lets the plant thread take its actuator command from a compiled-in
+	  scenario table (step-indexed, zero-order hold) and record a fixed
+	  RAM ring of plant states for later dump through the shell
+	  ('replay start|status|dump|stop'). Static RAM only; no allocation or
+	  logging in the plant loop. See docs/zephyr/E2_REPLAY.md.
+
+config HDV_REPLAY_MAX_STEPS
+	int "Maximum recorded steps (10 ms each)"
+	default 1000
+	range 100 6000
+	depends on HDV_REPLAY
+	help
+	  Each recorded step costs 56 bytes of static RAM
+	  (1000 steps = 56 kB). Recording stops when the buffer is full.
+
 source "Kconfig.zephyr"

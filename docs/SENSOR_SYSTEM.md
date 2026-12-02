@@ -14,14 +14,14 @@
 4. [Coordinate Transformations](#coordinate-transformations)
 5. [CAN Bus Integration](#can-bus-integration)
 6. [Machine Learning Readiness](#machine-learning-readiness)
-7. [Validation Results](#validation-results)
+7. [Verification Results](#verification-results)
 8. [Implementation Guide](#implementation-guide)
 
 ---
 
 ## Overview
 
-This sensor simulation framework provides **high-fidelity measurements** with realistic noise characteristics for developing and validating sensor fusion algorithms. The system generates ground truth alongside noisy sensor outputs, creating perfect conditions for supervised machine learning.
+This sensor simulation framework provides **high-fidelity measurements** with realistic noise characteristics for developing and testing sensor fusion algorithms. The system generates ground truth alongside noisy sensor outputs, creating perfect conditions for supervised machine learning.
 
 ### Design Philosophy
 
@@ -32,7 +32,7 @@ flowchart TD
     C --> D[CAN Bus<br/>0x200-0x240]
     C --> E[CSV Data Log<br/>40+ Signals]
     E --> F[ML Training Data]
-    E --> G[Algorithm Validation]
+    E --> G[Algorithm Verification]
     
     style A fill:#4CAF50
     style C fill:#FF9800
@@ -42,7 +42,7 @@ flowchart TD
 
 **Key Principles:**
 1. **Truth + Noise Separation** - Plant provides perfect truth, sensors add realistic imperfections
-2. **Validated Noise Models** - All sensors use industry-standard noise characteristics
+2. **Verified Noise Models** - Each sensor's output noise is verified against its configured parameters (self-consistency; not yet compared with measured sensor data)
 3. **ML-First Design** - Every measurement has corresponding ground truth for supervised learning
 4. **Real-Time Compatible** - Sensor update rates match real hardware (10-100 Hz)
 
@@ -117,7 +117,7 @@ SOC_drift += random_walk(0.1% / sqrt(hour)) * dt;
 SOC_meas = SOC_truth + gaussian(0.2%) + SOC_drift;
 ```
 
-**Validation Results:**
+**Verification Results (RMSE vs configured σ):**
 
 | Signal | Spec σ | Measured RMSE | Status |
 |--------|--------|---------------|--------|
@@ -198,7 +198,7 @@ accel_y_meas = ay_truth + bias_ay + gaussian(0.05 m/s²);
 accel_z_meas = az_truth + bias_az + gaussian(0.05 m/s²);
 ```
 
-**Validation Results:**
+**Verification Results (RMSE vs configured σ):**
 
 | Signal | Spec | Measured RMSE | Gravity Check |
 |--------|------|---------------|---------------|
@@ -268,7 +268,7 @@ if (random_uniform() < 0.01) {
 }
 ```
 
-**Validation Results:**
+**Verification Results (RMSE vs configured σ):**
 
 | Signal | Spec | Measured RMSE | Notes |
 |--------|------|---------------|-------|
@@ -282,7 +282,7 @@ if (random_uniform() < 0.01) {
 
 **Physical Model:**
 
-Simulates a **stationary target** 50m ahead for algorithm validation:
+Simulates a **stationary target** 50m ahead for algorithm verification:
 
 ```cpp
 // Truth
@@ -616,9 +616,9 @@ radar_sensor.set_weather(WeatherCondition::FOG);
 // Recompile and run scenarios
 ```
 
-### Algorithm Validation
+### Algorithm Verification
 
-**Split data for validation:**
+**Split data for hold-out evaluation:**
 
 ```python
 from sklearn.model_selection import train_test_split
@@ -630,12 +630,12 @@ X_train, X_test, y_train, y_test = train_test_split(
 # Train on 80% of data
 model.fit(X_train, y_train)
 
-# Validate on unseen 20%
+# Evaluate on unseen 20%
 y_pred_test = model.predict(X_test)
 test_mse = np.mean((y_pred_test - y_test)**2)
 ```
 
-**Cross-validation across scenarios:**
+**Cross-validation across scenarios (ML hold-out technique):**
 
 ```python
 # Train on slalom, test on brake_test
@@ -647,9 +647,9 @@ df_test = pd.read_csv('brake_test_out.csv')
 
 ---
 
-## Validation Results
+## Verification Results
 
-### Statistical Validation
+### Statistical Verification
 
 #### Noise Magnitude Verification
 
@@ -697,7 +697,7 @@ plt.savefig('bias_drift_analysis.png')
 
 ### Sensor Performance Summary
 
-**Comprehensive validation report:**
+**Comprehensive verification report (measured RMSE vs configured σ):**
 
 | Sensor | Signal | Spec | RMSE | Pass |
 |--------|--------|------|------|------|
@@ -717,7 +717,7 @@ plt.savefig('bias_drift_analysis.png')
 | | Angle | σ=0.5° | 0.512° | ✅ |
 | | Doppler | σ=0.1 m/s | 0.094 m/s | ✅ |
 
-**Validation criteria:** RMSE within 10% of specification = PASS
+**Verification criteria:** RMSE within 10% of the configured specification = PASS. This is a self-consistency check of the noise generators; it is not a validation against measured sensor data.
 
 ---
 
@@ -855,5 +855,5 @@ SignalMap pack_lidar_data(const SensorOut& sens) {
 
 ---
 
-**Document Status:** Validated and production-ready  
+**Document Status:** Verified for self-consistency against configured noise parameters; not validated against measured data  
 **Next Update:** After closed-loop HIL integration (Q2 2025)

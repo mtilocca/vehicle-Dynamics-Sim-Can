@@ -7,7 +7,7 @@
 
 ## Overview
 
-This repository implements a comprehensive **Software-in-the-Loop (SIL)** simulation framework for electric vehicle dynamics, designed to support autonomous vehicle development. The system features deterministic physics models, realistic sensor simulation with validated noise characteristics, industry-standard CAN bus integration, and **real-time InfluxDB telemetry** for live monitoring and analysis.
+This repository implements a comprehensive **Software-in-the-Loop (SIL)** simulation framework for electric vehicle dynamics, designed to support autonomous vehicle development. The system features deterministic physics models, realistic sensor simulation with noise characteristics verified against their configured parameters, industry-standard CAN bus integration, and **real-time InfluxDB telemetry** for live monitoring and analysis.
 
 ### Key Capabilities
 
@@ -27,7 +27,7 @@ This repository implements a comprehensive **Software-in-the-Loop (SIL)** simula
 ### Target Applications
 
 1. **Sensor Fusion Algorithm Development** — IMU + GNSS data for Extended Kalman Filter (EKF)
-2. **Control System Validation** — closed-loop testing including cusp maneuvers and reverse operations
+2. **Control System Verification** — closed-loop testing including cusp maneuvers and reverse operations
 3. **Traction Control Development** — Dugoff tire model for TCS/ABS algorithm testing with real slip data
 4. **Hardware-in-the-Loop (HIL)** preparation — CAN-based actuator/sensor interfaces
 5. **Real-time Fleet Monitoring** — InfluxDB + Grafana dashboards for live telemetry
@@ -346,7 +346,7 @@ The cusp maneuver drives the vehicle forward to a target speed, brakes to a comp
 
 ![Heavy truck MPC slalom — 220-ton mining truck with Model Predictive Control](plots/Figure_4_Wheel_Torque_Distribution.png)
 
-> 220-ton mining truck with Model Predictive Control during slalom — validates heavy vehicle dynamics and advanced control algorithms.
+> 220-ton mining truck with Model Predictive Control during slalom — exercises heavy vehicle dynamics and advanced control algorithms (SIL demonstration; not a comparison against measured vehicle data).
 
 ### Real-Time InfluxDB Dashboard
 
@@ -394,9 +394,9 @@ Seven measurements logged at configurable intervals (default: 250ms = 4Hz):
 
 ## Sensor System Performance
 
-The simulation includes 5 sensor types with noise models validated against industry specifications:
+The simulation includes 5 sensor types with noise models verified against their configured noise parameters (self-consistency check; no comparison against measured sensor data yet):
 
-### Sensor Suite Validation
+### Sensor Suite Verification
 
 ![Battery and wheel speed sensors — truth vs measured comparison](plots/battery_wheel_sensors.png)
 ![IMU sensor — truth vs measured comparison](plots/imu_sensor.png)
@@ -405,9 +405,9 @@ The simulation includes 5 sensor types with noise models validated against indus
 
 > Truth vs. measured comparison for all 5 sensor types — realistic noise characteristics suitable for ML training.
 
-### Validated Sensor Specifications
+### Verified Sensor Specifications
 
-| Sensor | Rate | Noise | Validated RMSE |
+| Sensor | Rate | Noise | Verified RMSE (vs configured σ) |
 | --- | --- | --- | --- |
 | Battery Voltage | 10 Hz | σ = 0.5V | 0.456V ✅ |
 | Battery SOC | 10 Hz | σ = 0.2% | 0.183% ✅ |
@@ -548,7 +548,7 @@ Comprehensive documentation is available in the `docs/` directory:
 - [x] Load transfer — longitudinal + lateral Fz redistribution
 - [x] Gear selector via CAN (Forward / Neutral / Reverse)
 - [x] Closed-loop C++ controller with speed + steering schedule
-- [x] Cusp maneuver validation — forward/stop/reverse with full 5-figure analysis
+- [x] Cusp maneuver verification — forward/stop/reverse with full 5-figure analysis
 - [x] Trajectory direction coloring (gear-position-based) + stop markers
 
 ### Near-Term
@@ -597,7 +597,7 @@ graph TD
     SEM["k_sem"]
     PLANT["plant_tid  prio=5  16KB\nplant/plant_thread.cpp"]
     CANRX["can_rx_tid  prio=3  1KB\ncan/can_rx.cpp"]
-    HTTP["http_tid  prio=10  8KB\nhttp/http_server.cpp"]
+    HTTP["http_tid  prio=10  16KB\nhttp/http_server.cpp"]
     LED["led_tid  prio=12  512B\nled/led_task.cpp"]
     GCMD["g_cmd  k_mutex"]
     GSTATE["g_state  k_mutex"]
@@ -620,25 +620,26 @@ graph TD
 - **10 ms deterministic plant step** — `k_timer` → `k_sem` → `plant_thread`; no `sleep_for`, no `std::chrono`
 - **CAN watchdog** — if no `ACTUATOR_CMD_1` for 500 ms the plant enters safe-mode (coast, zero torque/brake)
 - **Braking** — `brake_torque_max_nm = 2.5 MNm` → ~0.6 g at full 218 t load, limited by Dugoff tyre friction
-- **Web dashboard** — live plant state, Controls card (STOP / FWD / REV / steer ±5°), Kernel Threads stack-usage panel
-- **CSS embedded at build time** — `generate_inc_file_for_target(dashboard.css → dashboard.css.inc)`; edit `.css` without touching C++
+- **Web UI over HTTP** — TypeScript + Vite single-page app embedded in the firmware (~17 KB): live plant state, controls with command hold, control-source selector, kernel threads, memory map, OTA upload — see [Web UI & HTTP API](zephyr/WEB_UI.md)
+- **OTA firmware update** — signed images uploaded to slot1, applied by MCUboot — see [Build, Flash & OTA](zephyr/BUILD_AND_OTA.md)
 - **Shell** — `plant inject <steer> <torque> <brake>`, `plant mu <val>`, `can rx_frame`, `can tx_test`
 
 ### Build & Flash
 
 ```bash
-cd ~/zephyrproject
-rm -rf build
-west build -b nucleo_h753zi ~/repos/vehicle-Dynamics-Sim-Can/zephyr
-west flash
-picocom -b 115200 /dev/ttyACM0   # UART shell
+# needs a Zephyr v3.7.0 workspace — see Build, Flash & OTA
+bash scripts/ota_flash.sh          # web UI + firmware build, then OTA upload
+picocom -b 115200 /dev/ttyACM0     # UART shell
 ```
 
-Dashboard: `http://192.168.1.80`
+Dashboard: `http://192.168.1.80` (plain HTTP, no login: trusted LAN only)
+
+![Web UI](img/ui-dashboard-top.png)
 
 ### Documentation
 
-- [`zephyr_overview.md`](zephyr_overview.md) — full port guide (Phases 0–5)
+- [Zephyr port guide](zephyr/ZEPHYR_PORT.md) — full port guide (Phases 0–5)
+- [Web UI & HTTP API](zephyr/WEB_UI.md) · [Build, Flash & OTA](zephyr/BUILD_AND_OTA.md)
 - [`pdfs/index.md`](pdfs/index.md) — in-depth architecture with flowcharts
 
 ---

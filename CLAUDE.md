@@ -1,7 +1,7 @@
 # CLAUDE.md — HDV Simulator codebase context
 
 Zephyr RTOS firmware running on an STM32H753ZI (NUCLEO-H753ZI) that executes a
-heavy-duty electric vehicle plant simulator and exposes it via an HTTPS dashboard,
+heavy-duty electric vehicle plant simulator and exposes it via a plain-HTTP dashboard (no TLS, no login: trusted LAN only),
 OTA firmware update endpoint, and FDCAN1 CAN bus interface.
 
 ---
@@ -9,15 +9,16 @@ OTA firmware update endpoint, and FDCAN1 CAN bus interface.
 ## Build & Flash
 
 ```bash
-# Generate TLS cert + bearer token (once, or to rotate credentials)
-bash scripts/gen_http_token.sh
+# Generate the TLS cert + key that the MQTTS client needs (once). The web server
+# and the UART shell need no credentials.
+bash scripts/gen_tls_certs.sh
 
 # Build firmware + OTA flash in one command
 bash scripts/ota_flash.sh
 ```
 
 `ota_flash.sh` calls `west build` then `scripts/ota_py.py`. The Python OTA client
-sends the firmware in 4096-byte TLS records to stay within mbedTLS `SSL_MAX_CONTENT_LEN`.
+uploads the firmware over plain HTTP (port 80).
 
 If the board is not yet running firmware (fresh MCU), flash via pyocd:
 ```bash
@@ -33,12 +34,11 @@ cd /home/baloo/zephyrproject
 | Item | Value |
 |------|-------|
 | Board IP | 192.168.1.80 |
-| HTTPS port | 443 |
+| HTTP port | 80 (no TLS, no auth; trusted LAN only) |
 | CAN bus | FDCAN1 — loopback mode (`CONFIG_HDV_CAN_LOOPBACK=y`) |
 | MCUboot slot0 | 0x08040000 (768 KB — 0x08040000→0x08100000) |
 | MCUboot slot1 | 0x08100000 (768 KB) |
 | Build dir | `/home/baloo/zephyrproject/build/zephyr/zephyr/` |
-| Token file | `zephyr/src/http/http_auth.hpp` (git-ignored, auto-generated) |
 | Cert/key | `zephyr/certs/server.crt` / `server.key` (git-ignored) |
 
 ---
@@ -51,7 +51,7 @@ cd /home/baloo/zephyrproject
 | `stats_tid` | 3 | 1 KB | 1 Hz — reads heap stats into `g_sys_stats` |
 | `plant_tid` | 5 | 8 KB | 10 ms deterministic plant loop (timer-driven) |
 | `led_tid` | 12 | 576 B | Random LED patterns on LD1/LD2/LD3 |
-| `http_tid` | 10 | 16 KB | HTTPS server — TLS 1.2, ECDHE-RSA-AES128-GCM-SHA256 |
+| `http_tid` | 10 | 16 KB | HTTP server — plain TCP, port 80, no auth |
 | `can_rx_tid` | 6 | 1 KB | FDCAN1 RX → decodes ACTUATOR_CMD_1 → writes `g_cmd` |
 | `stm_eth` (HAL) | 2 | 1.5 KB | Ethernet RX DMA handler |
 
@@ -84,10 +84,16 @@ is set via `MCUBOOT_SIGNING_KEY_FILE` in `zephyr/CMakeLists.txt`. Acceptable for
 development; replace with a project-specific RSA-2048 key before production
 (see `docs/zephyr/SECURITY_HARDENING.md`).
 
-**OTA small-record workaround** — `scripts/ota_py.py` sends POST body in 4096-byte
-chunks so each becomes one TLS record ≤ `SSL_MAX_CONTENT_LEN`. Standard curl sends
-16 KB records by default, which mbedTLS accepts now that `SSL_MAX_CONTENT_LEN=16384`.
-The Python script is still the default OTA tool; `ota_flash.sh` wraps it.
+**Plain HTTP, no auth** — the web server and the UART shell no longer have a token. The web
+server was changed from HTTPS + bearer token to plain HTTP on port 80 with no login, because the board lives on an isolated LAN. Anyone who can
+reach the board can send commands and upload firmware (MCUboot still checks the image
+signature, but the signing key is MCUboot's public test key). Do not expose it to an
+untrusted network. TLS credentials are still loaded for the MQTTS client.
+
+**Direct cable to a PC on the same subnet** — if the PC is also on 192.168.1.0/24 over wifi,
+give the wired port a /32 address plus a host route to the board so wifi keeps the internet:
+`nmcli connection add type ethernet ifname <eth> con-name hdv-board ipv4.method manual
+ipv4.addresses 192.168.1.250/32 ipv4.routes 192.168.1.80/32 ipv4.never-default yes`.
 
 **Image auto-confirm** — `main.cpp` calls `boot_write_img_confirmed()` on first boot.
 No manual confirmation step needed after OTA.
@@ -104,7 +110,7 @@ the IWDG fires after ~10 s and resets the board.
 |--------|------|-------|---|
 | Flash (slot0) | ~370 KB | 512 KB | ~72% |
 | AXI SRAM | ~350 KB | 512 KB | ~67% |
-| mbedTLS heap | ~60 KB peak (handshake) | 96 KB pool | — |
+| mbedTLS heap | MQTTS client only (web server no longer uses TLS) | 96 KB pool | — |
 | General heap | 128 KB pool | — | — |
 
 ---
@@ -112,8 +118,8 @@ the IWDG fires after ~10 s and resets the board.
 ## Credential Rotation
 
 ```bash
-bash scripts/gen_http_token.sh   # new token + cert + key
+bash scripts/gen_tls_certs.sh    # new MQTT TLS cert + key
 bash scripts/ota_flash.sh        # rebuild + OTA flash
 ```
 
-Both `http_auth.hpp` and `zephyr/certs/` are git-ignored. Never commit them.
+`zephyr/certs/` is git-ignored. Never commit it.

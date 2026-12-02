@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # scripts/ota_flash.sh
-# Build the web UI + Zephyr firmware and OTA-flash it to the HDV-Sim board over HTTPS.
+# Build the web UI + Zephyr firmware and OTA-flash it to the HDV-Sim board over plain HTTP.
 #
 # Usage:
 #   bash scripts/ota_flash.sh            # build + upload
 #   bash scripts/ota_flash.sh --build    # build only (no upload)
 #
 # Environment overrides:
-#   HDV_HOST=192.168.1.80   HDV_TOKEN=<hex>
+#   HDV_HOST=192.168.1.80   HDV_PORT=80
+#   EXTRA_CONF=/path/to/overlay.conf   extra Kconfig fragment for the app image
+#                                      (e.g. zephyr/e2_e3.conf for E2/E3 evidence builds)
 #   ZEPHYR_WS=~/zephyr-3.7  (west workspace pinned to Zephyr v3.7.0, see zephyr/west.yml)
 
 set -euo pipefail
@@ -39,7 +41,8 @@ echo "[2/3] Building firmware…"
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
 cd "$ZEPHYR_WS"
-west build -b nucleo_h753zi -d "$BUILD_DIR" "$REPO_ROOT/zephyr" --sysbuild
+west build -b nucleo_h753zi -d "$BUILD_DIR" "$REPO_ROOT/zephyr" --sysbuild \
+    ${EXTRA_CONF:+-- -Dzephyr_EXTRA_CONF_FILE="$EXTRA_CONF"}
 echo "Image: $(ls -l "$BIN" | awk '{print $5}') bytes"
 
 if [ "${1:-}" = "--build" ]; then

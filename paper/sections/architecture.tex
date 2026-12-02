@@ -1,0 +1,131 @@
+\section{System Architecture}\label{sec:arch}
+
+Fig.~\ref{fig:arch} gives the overview. The plant, the CAN codec and the CAN
+map structures are shared; the host and the MCU differ in the application layer
+(time base, CAN driver, logging, configuration loading).
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  blk/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=3pt},
+  shared/.style={blk, fill=green!12},
+  host/.style={blk, fill=orange!15},
+  mcu/.style={blk, fill=blue!12},
+  ext/.style={blk, fill=gray!15},
+  arr/.style={-{Latex[length=2mm]}, thick},
+  darr/.style={{Latex[length=2mm]}-{Latex[length=2mm]}, thick}]
+
+% shared core
+\node[shared, minimum width=3.2cm] (steer) {Steer\\prio 50};
+\node[shared, right=4mm of steer, minimum width=3.2cm] (drive) {Drive\\prio 100};
+\node[shared, right=4mm of drive, minimum width=3.2cm] (wheel) {Wheel (Dugoff)\\prio 105};
+\node[shared, right=4mm of wheel, minimum width=3.2cm] (veh) {Vehicle 3-DOF\\prio 110};
+\node[shared, right=4mm of veh, minimum width=3.2cm] (batt) {Battery\\prio 150};
+\node[shared, above=5mm of wheel, minimum width=5cm] (mgr) {SubsystemManager: \texttt{step\_all(state, cmd, dt)}, sorted by priority};
+\node[shared, above=5mm of mgr, minimum width=5cm] (ps) {\texttt{PlantState} + \texttt{accept\_fields(visitor)}};
+\node[shared, minimum width=5cm, left=10mm of ps] (map) {CAN map (DBC/CSV)\\$\rightarrow$ codec, frame/signal tables};
+\node[shared, right=10mm of ps, minimum width=4cm] (cfg) {Vehicle parameters};
+\foreach \n in {steer,drive,wheel,veh,batt} \draw[arr] (mgr.south) -- (\n.north);
+\draw[arr] (ps) -- (mgr);
+
+\begin{scope}[on background layer]
+\node[draw, dashed, fill=green!4, fit=(steer)(batt)(mgr)(ps)(map)(cfg), inner sep=4mm,
+      label={[font=\small\bfseries]above:Shared C++ core (\texttt{src/plant}, \texttt{src/can})}] (core) {};
+\end{scope}
+
+% host
+\node[host, below left=14mm and 2mm of core.south, minimum width=5.6cm, anchor=north east] (sil)
+  {Linux SIL: \texttt{sim\_app} loop\\sensor models, CSV/InfluxDB logging};
+\node[host, below=5mm of sil, minimum width=5.6cm] (sock) {SocketCAN (\texttt{can0}/\texttt{vcan0})};
+% mcu
+\node[mcu, below right=14mm and 2mm of core.south, minimum width=6.4cm, anchor=north west] (plant)
+  {Zephyr \texttt{plant\_tid}: 10\,ms timer-driven loop,\\ mutex-protected \texttt{g\_state}/\texttt{g\_cmd}};
+\node[mcu, below=5mm of plant, minimum width=6.4cm] (fdcan) {FDCAN1 500\,kbit/s (loopback or SN65HVD230)};
+\node[mcu, right=5mm of plant, minimum width=3.4cm] (net) {HTTP UI + OTA, MQTT,\\UART shell};
+% external
+\node[ext, below=6mm of $(sock.south)!0.5!(fdcan.south)$, minimum width=6cm] (ctrl) {Linux controller (CAN peer)};
+\draw[arr] ([xshift=-30mm]core.south) -- ([xshift=-30mm]core.south |- sil.north);
+\draw[arr] ([xshift=30mm]core.south) -- ([xshift=30mm]core.south |- plant.north);
+\draw[darr] (sil) -- (sock);
+\draw[darr] (plant) -- (fdcan);
+\draw[darr] (sock.south) -- ++(0,-2mm) -| ([xshift=-1.5cm]ctrl.north);
+\draw[darr, dashed] (fdcan.south) -- ++(0,-2mm) -| ([xshift=1.5cm]ctrl.north);
+\draw[darr] (plant) -- (net);
+\end{tikzpicture}}
+\caption{Architecture. Green: code compiled for both targets. Orange: host-only. Blue: MCU-only.
+The dashed link (physical CAN to a peer) is the intended rig and has \emph{not} been exercised;
+only FDCAN internal loopback and a host-side SocketCAN path have been used.
+The sensor models are host-side in the current tree; they are not part of the Zephyr build.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Single-source plant core}
+The plant (steer, drive, wheel, vehicle and battery subsystems and the Dugoff tyre
+model) lives under \texttt{src/plant} and is compiled unchanged by both the
+CMake host build and the Zephyr build. The Zephyr build replaces
+the host's plant composition file with a Zephyr-specific one
+(\texttt{plant\_model\_zephyr.cpp}) and carries the vehicle parameters as a
+hand-written copy in \texttt{plant\_thread.cpp}, because the host reads parameters from YAML
+files and the MCU has no file system.
+\todo{``Single source'' is therefore true for the subsystem and tyre code, not for plant
+composition and parameters. Equality of the two parameter sets and of host and MCU
+trajectories is unchecked until E2 (docs/zephyr/E2\_REPLAY.md) is run on the board.}
+
+\subsection{Visitor-pattern state and priority-ordered subsystems}
+All state variables are enumerated once in \texttt{PlantState::accept\_fields}
+(a template taking a visitor). CAN packing, CSV logging and debug dumps use
+that single enumeration, so adding a signal needs one new line instead of edits
+in each consumer. Subsystems derive from a common interface with an integer
+priority; the \texttt{SubsystemManager} sorts them and executes them in
+ascending order each step. The priorities in the code are steer 50, drive 100,
+wheel 105, vehicle 110 and battery 150 (lower runs earlier).
+
+\subsection{CAN map and generated tables}
+The frame and signal definitions are kept in one map (a CSV and an equivalent DBC
+that the E1 check found to agree). The host loads the map at start; for the MCU a
+generator script (\texttt{tools/gen\_can\_map.py}) emits a \texttt{constexpr}
+header so that no file I/O or heap is needed on the target. It contains one RX frame
+(ACTUATOR\_CMD\_1, 29-bit identifier, 10\,ms) and 15 TX frames with 65 signals in
+total, per the port documentation. \todo{Frame counts are taken from
+docs/zephyr/ZEPHYR\_PORT.md; re-check against the generated header before submission.}
+The firmware additionally requires a 16-bit sequence number in bytes 6--7 of
+ACTUATOR\_CMD\_1 that is not part of the map (see Sec.~\ref{sec:limits}).
+
+\subsection{Zephyr port and thread layout}
+Table~\ref{tab:threads} lists the application threads as defined in the source
+(\texttt{K\_THREAD\_DEFINE}); lower numbers are higher priority in Zephyr. The plant
+thread is released by a periodic timer through a semaphore of limit one (so
+a missed tick is coalesced rather than queued) and gives a second semaphore to a watchdog
+thread that feeds the independent watchdog; a stalled plant therefore ends in a hardware reset.
+Shared state is protected by mutexes; CAN counters are atomics.
+
+\begin{table}[t]
+\caption{Application threads (from source). Priorities are Zephyr priorities (lower = more urgent).}
+\label{tab:threads}
+\centering
+\begin{tabular}{lrrl}
+\toprule
+Thread & Prio & Stack (B) & Role \\
+\midrule
+\texttt{watchdog\_tid} & 2 & 2048 & feed IWDG \\
+\texttt{can\_rx\_tid} & 3 & 1024 & decode ACTUATOR\_CMD\_1 \\
+\texttt{plant\_tid} & 5 & 16384 & 10\,ms plant loop, CAN TX \\
+\texttt{mqtt\_tid} & 9 & 3072 & MQTTS client \\
+\texttt{http\_tid} & 10 & 16384 & HTTP UI, OTA \\
+\texttt{stats\_tid} & 11 & 1024 & 1\,Hz heap statistics \\
+\texttt{led\_tid} & 12 & 512 & LED patterns \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{The thread table in CLAUDE.md and ZEPHYR\_PORT.md disagree with each other and with
+the source (e.g.\ stack sizes, can\_rx priority); the table above follows the
+\texttt{K\_THREAD\_DEFINE} lines. Update the docs or re-verify before submission.}
+
+The on-target build occupies 348\,192\,B of flash (66.41\,\%) and 391\,672\,B of RAM
+(74.71\,\%) in the default configuration; the evidence build with timing
+instrumentation and the E2 replay buffer uses 352\,532\,B (67.24\,\%) and 464\,376\,B
+(88.57\,\%). The image is MCUboot-signed and updated over HTTP.
+The web server has no authentication and no TLS and is intended for an isolated LAN.

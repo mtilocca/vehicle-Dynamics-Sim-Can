@@ -1,0 +1,34 @@
+\section{Limitations and Future Work}\label{sec:limits}
+
+\textbf{Model credibility.} The model is verified, not validated. Verification found
+(i) the vehicle YAML is not read by the simulator (F1); (ii) very soft tyres, so the friction limit is
+unreachable laterally and $\mu$ is inert in cornering (F11); (iii) a forward-Euler wheel-slip loop
+unstable at 10\,ms below about 4--5\,m/s (F9); (iv) battery-model gaps (F6--F8, F10); (v) inverted
+Ackermann split (F12); (vi) reverse torque sign (F16); (vii) 9 documentation/code differences
+(D1--D9). The correct order of work is to fix or document these, re-run E1, and only then collect
+measured data.\todo{Update this paragraph after fixes; every item must either be resolved or remain here.}
+
+\textbf{CAN.} Only internal loopback on the MCU and a host SocketCAN path have been used. The physical rig
+(FDCAN1 with an SN65HVD230 transceiver at 500\,kbit/s, a second node) is documented but not wired or
+tested. Reading the code, the firmware drops any ACTUATOR\_CMD\_1 whose 16-bit sequence number (bytes 6--7)
+is not greater than the previous one, a field absent from the CAN map and not written by the Linux
+controller, so a closed loop over a real bus would fail after the first frame; this is a
+code-reading conclusion, not an observation. The controller-side torque range ($\pm4000$\,Nm in the
+brief) is 2.8\,\% of the truck's motor limit. Whether the intended second node exposes SocketCAN is unconfirmed.
+
+\textbf{SIL/HIL equivalence.} Host and MCU plant composition and parameters are separate copies
+(Sec.~\ref{sec:arch}). A scripted replay with state comparison (E2) is designed but has not been run.
+At boot the MCU plant state starts from different defaults (400\,V, dynamic model off) than the host
+(SOC 50\,\%, nominal pack voltage, dynamic on); the replay start removes the difference only for E2.
+
+\textbf{Timing.} Observed maxima only, one board, one run per phase, loopback CAN, no reachable MQTT
+broker; unexplained phase offset; no sub-interval attribution (Sec.~\ref{sec:realtime}).
+
+\textbf{Security.} The web interface and the UART shell have no authentication and no TLS and OTA images are
+signed with a publicly known test key; suitable only for an isolated lab network.
+
+\textbf{Sensors.} Not part of the MCU build, not reproduced in E1, configured noise differs from the documented specification.
+
+\textbf{Future work.} Fix the findings; run E2 and real-CAN closed loop; validate against measured
+vehicle data; semi-implicit wheel-slip integration; WCET analysis or longer stress runs; cost and
+power measurements (Sec.~\ref{sec:cost}).

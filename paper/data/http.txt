@@ -1,0 +1,25 @@
+--- Plant timing (DWT) ---
+cyc_per_sec=480000000  period_cyc=4800000  calib_cyc_per_10ms=4800790
+samples=60081  periods=60080
+step_us   min=71.320 mean=78.406 max=2021.391
+iter_us   min=2358.333 mean=2863.256 max=8761.687
+jitter_us min=-1551.975 mean_abs=44.687 max=1513.162  (period - 10 ms)
+phase_us  min=0.087 max=11960.758  (vs ideal grid anchored at first sample)
+deadline_miss=0 (step > 10 ms)  iter_over=0 (iteration > 10 ms)  missed_release=0
+uart:~$ timing hist
+--- step_us histogram (samples=60281) ---
+  [      0,   100) : 59609
+  [    100,   200) : 12
+  [    200,   300) : 70
+  [    300,   400) : 5
+  [    400,   500) : 1
+  [    500,   750) : 291
+  [    750,  1000) : 240
+  [   1000,  1500) : 51
+  [   1500,  2000) : 1
+  [   2000,  3000) : 1
+  [   3000,  5000) : 0
+  [   5000,  9500) : 0
+  [   9500, 10000) : 0
+  [  10000,   inf) : 0
+uart:~$ 
