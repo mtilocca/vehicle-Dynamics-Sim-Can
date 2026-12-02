@@ -22,7 +22,7 @@ document.body.innerHTML = `
   <h1>HDV Simulator</h1>
   <span id="status" class="pill off">OFFLINE</span>
   <span class="meta">Uptime <b id="uptime">–</b></span>
-  <nav><a href="/dash">Dashboard</a><a href="/ota">OTA</a><a href="/logout">Logout</a></nav>
+  <nav><a href="/dash">Dashboard</a><a href="/ota">OTA</a></nav>
 </header>
 <main>
   <section class="card span2">

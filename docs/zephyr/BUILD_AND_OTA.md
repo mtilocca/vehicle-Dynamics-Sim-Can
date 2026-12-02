@@ -8,7 +8,7 @@ what to do when something goes wrong. Board: NUCLEO-H753ZI at `192.168.1.80`.
 ## Quick reference
 
 ```bash
-# build web UI + firmware, then OTA-flash over HTTPS
+# build web UI + firmware, then OTA-flash over plain HTTP
 bash scripts/ota_flash.sh
 
 # build only (no upload)
@@ -31,17 +31,16 @@ firmware** (`west build --sysbuild`), then **upload** the signed image with `ota
 | Python venv with `west` | `~/zephyr-3.7-venv` | Zephyr requirements installed. |
 | ARM toolchain | `~/zephyr-sdk-1.0.1/gnu/arm-zephyr-eabi` | Used through the `cross-compile` variant. |
 | Node 18+ and npm | system | For the web UI build. |
-| API token | `zephyr/src/http/http_auth.hpp` | Git-ignored, 64 hex characters. Or set `HDV_TOKEN`. |
-| TLS certificate and key | `zephyr/certs/server.crt`, `server.key` | Git-ignored. |
+| TLS certificate and key | `zephyr/certs/server.crt`, `server.key` | Git-ignored. Still loaded for MQTTS; not used by the web server. |
 | MQTT broker CA | `zephyr/certs/broker_ca.crt` | Git-ignored. Must match the broker. |
 | Signing key | `bootloader/mcuboot/root-rsa-2048.pem` in the workspace | See [Signing](#signing-key). |
 
 !!! danger "Credentials are not in the repository"
-    The token, certificate, key and broker CA are git-ignored. **They are compiled into the
+    The certificate, key and broker CA are git-ignored. **They are compiled into the
     firmware.** A fresh clone has none of them, and generating new ones does not match the
     firmware already on a board: copy the originals from the machine that built the running
     image, or reflash over USB with the new set. Never commit them. Rotation:
-    `bash scripts/gen_http_token.sh`, then rebuild and flash.
+    `bash scripts/gen_tls_certs.sh`, then rebuild and flash.
 
 ---
 
@@ -135,8 +134,8 @@ sequenceDiagram
     participant F as Flash (slot1)
     participant B as MCUboot
 
-    PC->>FW: POST /api/firmware (4 KB TLS records)
-    FW->>FW: check auth, Content-Length ≤ 640 KB
+    PC->>FW: POST /api/firmware (plain HTTP)
+    FW->>FW: check Content-Length ≤ 640 KB
     FW->>F: stream to slot1, arm upgrade
     FW-->>PC: 200 {"status":"ok","bytes":N}
     PC->>FW: POST /api/reboot
@@ -145,7 +144,7 @@ sequenceDiagram
     B->>FW: boot new image (auto-confirmed on first boot)
 ```
 
-- `scripts/ota_py.py` sends the body in 4096-byte writes, so each is one TLS record. The browser
+- `scripts/ota_py.py` uploads over plain HTTP on port 80 (set `HDV_HOST` / `HDV_PORT` to override). The browser
   upload on the OTA page (`/ota`) works the same way.
 - After the upload the board reboots into MCUboot, which swaps and boots the new image. Expect
   the board to be unreachable for roughly 10 to 30 s. The OTA page waits for it and returns to the
@@ -208,7 +207,7 @@ press Enter to get a prompt.
 | `undefined node label 'scratch_partition'` | Building against Zephyr 4.x. Use the v3.7.0 workspace. |
 | `Could not find … Zephyr-sdk … version "0.16"` | Zephyr 3.7 rejects SDK 1.0. Use the `cross-compile` variant above. |
 | `webui/dist/index.html missing` | Run `npm ci && npm run build` in `webui/`. |
-| OTA returns 401 | Token does not match the one compiled into the running firmware. |
+| OTA cannot connect | Board not reachable on port 80. Check the cable and, if the PC is on the same subnet over wifi, add a host route (see CLAUDE.md, "Direct cable to a PC"). |
 | `No route to host`, ARP `FAILED` for 192.168.1.80 | Board has no Ethernet link. USB only powers it and carries the console. Connect the RJ45 port to the same network. Check with `network mac` on the console. |
 | MQTT `connect … failed (-116)` in the console | Timeout reaching the broker; expected without a network link. |
 | `STLink error (5): No device connected` | Use `--target stm32h743xx -O connect_mode=under-reset`. |

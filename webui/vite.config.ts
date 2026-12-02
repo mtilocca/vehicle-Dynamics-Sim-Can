@@ -2,8 +2,7 @@ import { defineConfig } from "vite";
 import { mockApi } from "./mock-api";
 
 // Dev: `npm run dev` serves the UI against an in-process mock of the board API.
-// Set HDV_PROXY=https://192.168.1.80 to talk to the real board instead
-// (requires a session cookie: pass HDV_COOKIE="sid=<value>").
+// Set HDV_PROXY=http://192.168.1.80 to talk to the real board instead.
 const proxy = process.env.HDV_PROXY;
 
 export default defineConfig({
@@ -20,7 +19,6 @@ export default defineConfig({
             target: proxy,
             secure: false,
             changeOrigin: true,
-            headers: process.env.HDV_COOKIE ? { Cookie: process.env.HDV_COOKIE } : {},
           },
           "/dash": { target: proxy, secure: false, changeOrigin: true },
         },

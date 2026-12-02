@@ -1,5 +1,11 @@
 # HTTPS / TLS 1.2 Implementation Notes
 
+!!! warning "Superseded: the web server no longer uses TLS or a token"
+    The dashboard and OTA endpoint now run over plain HTTP on port 80 with no login, because the board
+    sits on an isolated LAN. This page is kept as a record of the HTTPS implementation. TLS credentials are
+    still loaded for the MQTTS client. See [Web UI & HTTP API](zephyr/WEB_UI.md).
+
+
 **Date:** 2026-04-12  
 **Branch:** `security-hardening`  
 **Board:** NUCLEO-H753ZI (STM32H753ZI)  

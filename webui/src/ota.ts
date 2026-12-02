@@ -6,7 +6,7 @@ const SLOT_MAX = 640 * 1024; // slot1_partition (http_ota.cpp)
 document.body.innerHTML = `
 <header>
   <h1>OTA Firmware Update</h1>
-  <nav><a href="/dash">← Dashboard</a><a href="/logout">Logout</a></nav>
+  <nav><a href="/dash">← Dashboard</a></nav>
 </header>
 <main class="narrow">
   <section class="card">
@@ -80,9 +80,6 @@ up.addEventListener("click", () => {
     if (x.status === 200) {
       bar.style.background = "var(--ok)";
       startCountdown(JSON.parse(x.responseText).bytes as number);
-    } else if (x.status === 401) {
-      bar.style.background = "var(--bad)";
-      msg("Session expired — log in again, then retry.", "warn");
     } else {
       bar.style.background = "var(--bad)";
       msg(`Upload failed (HTTP ${x.status}): ${x.responseText}`, "warn");
@@ -90,7 +87,7 @@ up.addEventListener("click", () => {
   };
   x.onerror = () => {
     up.disabled = false;
-    msg("Network error — board may have rebooted or the session expired.", "warn");
+    msg("Network error — the board may have rebooted.", "warn");
   };
   x.send(picked);
 });

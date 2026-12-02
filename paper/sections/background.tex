@@ -1,0 +1,93 @@
+\section{Background and Related Work}\label{sec:background}
+
+All statements about other tools below are limited to what we read on the cited vendor
+pages, repositories and abstracts (accessed 2026-11-10); ``not stated'' (NS) means the
+sources we opened did not say, not that the capability is absent. Details and the
+verification record are in \texttt{paper/literature/}.
+
+\subsection{Commercial vehicle-dynamics and HIL suites}
+CarSim, TruckSim, CarMaker and dSPACE ASM document real-time and hardware-in-the-loop
+(HIL) operation \cite{carsim2026,trucksim2026,carmaker2026,dspaceasm2026}. TruckSim
+targets multi-axle commercial and military vehicles \cite{trucksim2026}, and the dSPACE
+ASM page offers truck simulation for mining applications \cite{dspaceasm2026}. CarMaker's
+extended variant supports CAN, CAN FD and Ethernet through USB interfaces
+\cite{carmaker2026}. None of the vendor pages we opened states a price or operation on a
+microcontroller-class target.
+
+\subsection{Open-source simulators and testbeds}
+CARLA \cite{dosovitskiy2017carla,carlarepo2026} and LGSVL/SVL \cite{rong2020lgsvl} are
+open driving simulators aimed at perception and planning; LGSVL development was suspended
+in 2022 \cite{lgsvlrepo2026}. AirSim describes a physics engine able to run at high
+frequency for real-time hardware-in-the-loop use, demonstrated on a quadrotor
+\cite{shah2018airsim}. CommonRoad provides an open library of vehicle models
+\cite{althoff2017commonroad,crvehiclemodels2026}. F1TENTH \cite{okelly2020f1tenth} and
+Duckietown \cite{paull2017duckietown} are low-cost scale-model platforms. The CAT Vehicle
+testbed reports an easy transition from simulation to hardware in the loop
+\cite{bhadani2018cat}.
+
+\subsection{Low-cost HIL}
+Low-cost HIL set-ups have been reported with a Raspberry Pi and an Arduino for a small
+robot, at roughly \$215 according to the abstract \cite{krauss2016raspberry}, and with an
+Arduino Mega and a PC for hybrid-electric speed control \cite{essa2023lowcost}; see also
+\cite{fan2024lowcost}. These target education, small platforms or powertrain control
+loops rather than a heavy-duty vehicle plant.
+
+\subsection{Heavy-duty and mining electric vehicles}
+Studies of battery-electric haul trucks are, in the sources we read, offline simulations:
+Lindgren et al.\ simulate large battery-electric haul trucks on mine drive cycles and verify
+the model against diesel-electric measurements \cite{lindgren2022drive}; trolley-assist and
+hybrid configurations are studied offline in \cite{valenzuela2018trolley,feng2016hybrid}.
+
+\subsection{Tyre and vehicle models}
+The plant uses Dugoff's combined-slip tyre model \cite{dugoff1970analysis} within a
+rigid-body model of the kind described in standard texts
+\cite{rajamani2012vehicle,gillespie1992fundamentals}; Pacejka's Magic Formula
+\cite{pacejka2012tyre,pacejka1997magic} is the usual higher-fidelity alternative, and
+kinematic and dynamic bicycle models are compared for control in
+\cite{kong2015kinematic,polack2017kinematic}. The Dugoff literature we found concerns
+passenger-car estimation \cite{villano2021cross}; we found no Dugoff validation on very
+heavy or off-road vehicles.
+
+\subsection{Embedded real-time execution and timing evaluation}
+We run the plant on Zephyr \cite{zephyrdocs2026} and measure it with the Cortex-M cycle
+counter (DWT) \cite{styger2017dwt}. Worst-case execution-time analysis needs analytical or
+measurement-based bounds beyond observed maxima \cite{wilhelm2008wcet}, and control
+performance depends on timing jitter \cite{cervin2003control}; Linux latency under
+PREEMPT\_RT has been studied in \cite{adam2021preempt,reghenzani2019realtime}. We did not
+find a published jitter characterisation of Zephyr on a Cortex-M7 at a 10~ms plant-loop
+level.
+
+\subsection{Comparison}
+Table~\ref{tab:related} summarises the sources. The cells are deliberately conservative.
+
+\begin{table*}[t]
+\centering
+\caption{Related tools, as stated in the sources we read. NS = not stated in those
+sources (not evidence of absence). \todo{Re-check every cell and the search coverage
+before submission; add price rows only from cited, dated sources.}}
+\label{tab:related}
+\footnotesize
+\begin{tabular}{p{2.4cm}p{2.7cm}p{3.2cm}p{2.6cm}p{3.2cm}p{1.9cm}}
+\hline
+Tool & Open source & Real-time / HIL & CAN & Heavy-duty / mining & MCU target \\
+\hline
+CarSim \cite{carsim2026} & NS & HIL on real-time platforms & NS & Passenger and light trucks; mining NS & NS \\
+TruckSim \cite{trucksim2026} & NS & HIL on real-time platforms & NS & Multi-axle commercial vehicles; mining NS & NS \\
+CarMaker \cite{carmaker2026} & NS & HIL variant & CAN, CAN FD (extended variant) & Commercial-vehicle content; mining NS & NS \\
+dSPACE ASM \cite{dspaceasm2026} & Models open to inspect; licence NS & Real time or faster; HIL, SIL & NS & Mining-truck offering listed & NS \\
+CARLA \cite{carlarepo2026} & Yes (MIT) & NS & NS & NS & NS \\
+F1TENTH \cite{f1tenthgym2026,okelly2020f1tenth} & Yes (gym, MIT) & NS & NS & No (1/10 scale) & Low-cost hardware \\
+RPi + Arduino \cite{krauss2016raspberry} & NS & Hard real-time control intervals & NS & No (small robot) & Yes \\
+\textbf{This work} & \todo{planned: Apache-2.0; repository not yet public} & 10~ms loop; timing measured in loopback only & Loopback only; real bus pending & 218~t configuration; unvalidated & STM32H753ZI \\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Gap}
+In the sources we searched, we did not find a published system that combines all of the
+following: an open-source plant for a mining-class electric heavy-duty vehicle, the same
+plant sources running as Linux software-in-the-loop and as a hard-timed loop on a
+microcontroller, and a real CAN interface to an external controller. \todo{This is a
+statement about our search, not a novelty claim. Re-run and date the search, widen it to
+the venues of the target conference, and have the co-author review before it is stated in
+the abstract.}

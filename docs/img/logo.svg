@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="HDV Sim logo: a heavy-duty haul truck above CAN signal arcs">
+  <title>HDV Sim</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#17425a"/>
+      <stop offset="100%" stop-color="#0b2231"/>
+    </radialGradient>
+  </defs>
+
+  <!-- emblem -->
+  <circle cx="256" cy="256" r="248" fill="url(#bg)" stroke="#4a6f87" stroke-width="5"/>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="#2b536b" stroke-width="2"/>
+
+  <!-- haul truck (side view, facing right) -->
+  <g>
+    <!-- chassis -->
+    <rect x="108" y="268" width="270" height="22" rx="4" fill="#9c4716"/>
+    <!-- dump body -->
+    <polygon points="100,214 262,192 272,276 110,276" fill="#e8742a"/>
+    <polygon points="100,214 262,192 264,206 102,230" fill="#f4a261"/>
+    <g stroke="#b95a1c" stroke-width="5" stroke-linecap="round">
+      <line x1="150" y1="226" x2="156" y2="272"/>
+      <line x1="196" y1="220" x2="202" y2="272"/>
+      <line x1="236" y1="214" x2="242" y2="272"/>
+    </g>
+    <!-- canopy over cab -->
+    <path d="M256 194 L354 210 L354 226 L258 226 Z" fill="#f4a261"/>
+    <!-- cab -->
+    <rect x="280" y="232" width="74" height="44" rx="7" fill="#c9611f"/>
+    <rect x="304" y="241" width="38" height="24" rx="4" fill="#a9d8ea"/>
+    <line x1="323" y1="241" x2="323" y2="265" stroke="#c9611f" stroke-width="3"/>
+    <!-- hood / bumper -->
+    <rect x="350" y="250" width="30" height="30" rx="6" fill="#9c4716"/>
+    <!-- rear wheel -->
+    <circle cx="168" cy="306" r="46" fill="#10161d"/>
+    <circle cx="168" cy="306" r="26" fill="#6f8ba0"/>
+    <circle cx="168" cy="306" r="9" fill="#10161d"/>
+    <!-- front wheel -->
+    <circle cx="338" cy="312" r="40" fill="#10161d"/>
+    <circle cx="338" cy="312" r="22" fill="#6f8ba0"/>
+    <circle cx="338" cy="312" r="8" fill="#10161d"/>
+  </g>
+
+  <!-- CAN / signal arcs -->
+  <g fill="none" stroke="#d9944f" stroke-width="9" stroke-linecap="round">
+    <path d="M239.0 423.0 A24 24 0 0 1 273.0 423.0"/>
+    <path d="M222.1 406.1 A48 48 0 0 1 289.9 406.1"/>
+    <path d="M205.1 389.1 A72 72 0 0 1 306.9 389.1"/>
+  </g>
+  <circle cx="256" cy="440" r="8" fill="#d9944f"/>
+</svg>

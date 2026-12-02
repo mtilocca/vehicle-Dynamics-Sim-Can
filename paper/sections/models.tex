@@ -1,0 +1,89 @@
+\section{Models}\label{sec:models}
+
+This section describes what the \emph{code} does, as established by the E1
+verification (REPORT\_E1.md, Sec.~4), and notes neutrally where the project
+documentation differs. Equations are given only where the code and documents
+agree; the remaining items are listed.
+\todo{All of this section describes a model whose parameters are not physically
+credible yet (F11, F19) and whose configuration path is broken (F1: the YAML vehicle
+file is not loaded by the simulator, so vehicle parameters come from compiled-in
+defaults). Present parameter values only after F1 and F11 are resolved and sourced.}
+
+\subsection{Vehicle body: three degrees of freedom}
+The body is a rigid-body model with longitudinal velocity $v_x$, lateral velocity
+$v_y$ and yaw rate $r$, including the centripetal coupling terms. Normal loads
+are computed per wheel from static distribution plus longitudinal and lateral
+load transfer. In the code the load transfer uses the previous step's
+longitudinal acceleration and $\sum F_y/m$ (the documentation describes it as
+instantaneous; the effect at 10\,ms is reported as negligible). The static load
+distribution is 60\,\% front although code comments say rear-heavy (F13).
+Lateral velocity is clamped to $|v_y|\le 2$\,m/s and a standstill damping term
+exists; neither is documented (D7), and the clamp was not reached in the
+manoeuvres run. Below $1$\,m/s the code switches
+\emph{hard} to a kinematic model without friction limiting (D6, F5); the README
+formerly called this a smooth blend. Steering is rate-limited at the actuator.
+
+\subsection{Tyres: Dugoff, quasi-static}
+Each wheel uses Dugoff's combined-slip model: longitudinal slip $\sigma_x$ and
+lateral slip $\sigma_y$ give $F_x=C_x\sigma_x f(\lambda)$ and $F_y=C_y\sigma_y f(\lambda)$
+with the usual saturation function $f$. The model is algebraic in slip, so there is
+\emph{no tyre relaxation lag} (relaxation length zero by construction).
+The stiffness scales with normal load as $(F_z/F_{z,\mathrm{ref}})^{0.5}$ with
+$F_{z,\mathrm{ref}}=800$\,kN in the code; the Dugoff document describes linear
+scaling with 100\,kN (D3). The slip denominator uses $\max(|V_x|,v_{\min})$ whereas the
+document uses $\max(|V_x|,|\omega R|,v_{\min})$ (D2). The sign convention of
+$F_x$ in the 3-DOF document is opposite to the code (D1, document sign gives positive
+feedback; code is physical).
+\todo{Tyre parameters: with the current constants $C_y/F_z\approx0.31$\,rad$^{-1}$ and
+$C_x/F_z\approx0.39$ per unit slip, far below typical tyre values (the comparison
+needs a source), a lateral-slip clamp keeps $F_y\le0.29\,\mu F_z$, so the friction
+limit is unreachable laterally and $\mu$ has exactly zero effect on cornering (F11).
+No claim about tyre-road friction behaviour may be made.}
+
+\subsection{Per-wheel rotational dynamics}
+Each of the four wheels has its own rotational ODE driven by drive/brake torque
+and the longitudinal tyre force. The wheel inertia is hard-coded at
+$I_w=1000$\,kg\,m$^2$ for every wheel in both vehicle configurations, whereas the
+documentation lists 800 (front) and 1200 (rear) (D9, F3); the angular speed is
+clamped to $[-10,50]$\,rad/s, which limits the EV configuration to 18.4\,m/s (F3).
+\todo{Numerical stability: the slip loop is integrated with forward Euler;
+it is unstable at 10\,ms below about 4.7\,m/s (front) and 3.8\,m/s (rear) for the
+truck (F9). Any low-speed result (launch, stop-and-go) is blocked until a
+fix or a semi-implicit scheme is adopted.}
+Steering geometry: for a left turn the inner wheel turns \emph{less} than the outer
+in the code, the opposite of Ackermann and of the documentation (D5, F12).
+\todo{Fix or justify the inverted Ackermann split before reporting any
+steady-state turning result as geometry-faithful. The cross-checks of
+Sec.~\ref{sec:verification} test the code against its documented equations, not against
+real steering geometry.}
+
+\subsection{Drivetrain and gear}
+A gear selector (forward, neutral, reverse) is set from CAN. In the code the gear
+direction multiplies the commanded torque, so a negative torque in REVERSE drives
+the vehicle forward (F16); two existing repository tests encode the opposite and
+fail. Pedal braking is limited to a total of 93\,kN for the 218\,t truck
+($0.43$\,m/s$^2$; F19). \todo{Reverse and braking behaviour: blocked by F16, F19.}
+
+\subsection{Battery}
+The battery subsystem integrates state of charge from motor electrical power,
+with a regeneration efficiency applied to coast regeneration.
+Verified properties: energy accounted from SOC equals the motor-reported energy
+within 1\,\% and stored regeneration energy equals the regeneration efficiency times
+the motor-shaft energy (E1). Known gaps, each demonstrated by a disabled test:
+the discharge efficiency is not applied (F6); pedal braking never charges the
+battery (F7); battery power is computed from the \emph{unclamped} motor torque, giving
+19.3\,MW against a 2.01\,MW limit for the truck (F8); and slip dissipation is not
+paid by the battery (F10, 22\,\% of wheel input for the truck at $0.5$\,m/s$^2$).
+\todo{No energy-consumption, range or efficiency figure may be reported (F6--F8, F10).
+This also blocks the energy side of the cost/sustainability section.}
+
+\subsection{Sensors}
+Five sensor models (battery, wheel speed, IMU, GNSS, radar) add configurable noise
+to the plant truth and feed the CAN transmit frames on the host. The sensor
+models are not part of the current Zephyr build. The configured noise levels in
+\texttt{sim\_app.cpp} differ from the specification table in the documentation
+(e.g.\ battery SOC 0.5 vs 0.2\,\%, current 0.2 vs 1.0\,A); the wheel-speed
+sensor feeds rev/s but quantises with a rad/s quantum (F15); sensor seeds are random
+by default, so full SIL logs with sensors are not bit-reproducible (F20).
+\todo{Sensor RMSE/noise verification was not reproduced in E1; no sensor
+performance claim can be made. Needs a sensor test pass with fixed seeds.}

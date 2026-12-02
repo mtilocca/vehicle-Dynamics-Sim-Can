@@ -3,7 +3,7 @@
 // Plant integration tests — reverse gear
 //
 // Covers:
-//   - Reverse acceleration: REVERSE gear + negative torque → v_mps < 0
+//   - Reverse acceleration: REVERSE gear + positive torque command → v_mps < 0
 //   - Reverse steering: yaw rate appears while reversing with steer input
 //   - Reverse stop + damp: brake halts the truck; vy decays at standstill (Bug #13/#9)
 
@@ -11,6 +11,11 @@
 #include "sim/actuator_cmd.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
+
+// Sign convention (drive_plant.cpp, STEP 4): the gear position sets the direction.
+// REVERSE flips the drive torques, so a POSITIVE throttle/torque command propels the
+// vehicle rearward. A negative command in REVERSE therefore drives it forward.
+// These tests used negative torque in REVERSE before that convention was introduced.
 
 // ── Heavy-Duty Electric Vehicle plant factory ─────────────────────────────────────────────────
 static plant::PlantModelParams make_vehicle_params() {
@@ -74,7 +79,7 @@ static void run_steps(plant::PlantModel& model, plant::PlantState& s,
 // ─────────────────────────────────────────────────────────────────────────────
 
 // 3a: Reverse acceleration
-// REVERSE gear + negative drive torque must produce v_mps < 0.
+// REVERSE gear + positive drive torque command must produce v_mps < 0.
 TEST(PlantReverse, ReverseAcceleration) {
     auto params = make_vehicle_params();
     plant::PlantModel model(params);
@@ -84,7 +89,7 @@ TEST(PlantReverse, ReverseAcceleration) {
     rev.system_enable       = true;
     rev.gear_position       = sim::GearPosition::REVERSE;
     rev.steer_cmd_deg       = 0.0;
-    rev.drive_torque_cmd_nm = -72500.0;
+    rev.drive_torque_cmd_nm = 72500.0;
     rev.brake_cmd_pct       = 0.0;
     run_steps(model, s, rev, 300);
 
@@ -103,7 +108,7 @@ TEST(PlantReverse, ReverseSteering) {
     rev.system_enable       = true;
     rev.gear_position       = sim::GearPosition::REVERSE;
     rev.steer_cmd_deg       = 0.0;
-    rev.drive_torque_cmd_nm = -72500.0;
+    rev.drive_torque_cmd_nm = 72500.0;
     rev.brake_cmd_pct       = 0.0;
     run_steps(model, s, rev, 300);
 
@@ -113,7 +118,7 @@ TEST(PlantReverse, ReverseSteering) {
     rev_steer.system_enable       = true;
     rev_steer.gear_position       = sim::GearPosition::REVERSE;
     rev_steer.steer_cmd_deg       = 10.0;
-    rev_steer.drive_torque_cmd_nm = -36000.0;
+    rev_steer.drive_torque_cmd_nm = 36000.0;
     rev_steer.brake_cmd_pct       = 0.0;
     run_steps(model, s, rev_steer, 100);
 
@@ -132,7 +137,7 @@ TEST(PlantReverse, ReverseStopAndDamp) {
     rev.system_enable       = true;
     rev.gear_position       = sim::GearPosition::REVERSE;
     rev.steer_cmd_deg       = 0.0;
-    rev.drive_torque_cmd_nm = -72500.0;
+    rev.drive_torque_cmd_nm = 72500.0;
     rev.brake_cmd_pct       = 0.0;
     run_steps(model, s, rev, 300);
 

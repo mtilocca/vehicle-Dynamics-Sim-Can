@@ -1,0 +1,34 @@
+\begin{abstract}
+Hardware-in-the-loop (HIL) test benches for heavy-duty electric vehicles
+need a physically plausible plant that is available early; the open tools we found
+do not run it on a microcontroller with real CAN.
+We describe an open simulator whose plant core, a three-degree-of-freedom
+rigid-body model with Dugoff tyres, per-wheel rotational dynamics and a
+battery model, is written once in C++ and built both as a Linux
+software-in-the-loop (SIL) program and as a firmware image that runs the
+same plant in a 10\,ms loop on an STM32H753ZI under Zephyr, exchanging
+J1939-style CAN frames with a Linux controller.
+Signal definitions are generated from a single CAN map.
+We report what has been verified so far: agreement of the host plant with
+closed-form single-track theory and with an independent re-implementation of the
+documented equations (steady yaw rate within 0.3\,\% for the heavy truck), and
+an on-target timing measurement over 10 minutes in CAN loopback:
+the model step takes 72\,\textmu s on average
+(observed maximum 1.08\,ms idle, 2.02\,ms under HTTP load) and the whole
+10\,ms iteration reached at most 8.47\,ms (idle) and 8.76\,ms (HTTP load),
+with no iteration over 10\,ms.
+These are observed maxima, not worst-case execution time bounds.
+The same verification also showed that the current parameter set is not
+physically credible (very soft tyres, battery-model gaps), and no comparison with
+measured vehicle data exists yet; the model is therefore \emph{verified, not
+validated}.
+\todo{Abstract needs: (i) HIL-vs-SIL state difference (E2, designed, never run);
+(ii) real-CAN closed-loop result (blocked: rig not wired, sequence-number mismatch);
+(iii) cost and energy figures (nothing measured or sourced); (iv) final model
+numbers once findings F1, F9, F11, F12 are fixed. Rewrite after those exist.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+heavy-duty electric vehicle, vehicle dynamics, software-in-the-loop, hardware-in-the-loop,
+CAN, Zephyr RTOS, open-source simulation
+\end{IEEEkeywords}

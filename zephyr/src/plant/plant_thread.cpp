@@ -17,6 +17,8 @@
 
 #include "plant/plant_model.hpp"
 #include "sim/actuator_cmd.hpp"
+#include "plant/plant_timing.hpp"   // CONFIG_HDV_PLANT_TIMING (E3)
+#include "plant/replay.hpp"          // CONFIG_HDV_REPLAY (E2)
 
 LOG_MODULE_DECLARE(hdv_sim, LOG_LEVEL_INF);
 
@@ -124,10 +126,15 @@ static void plant_thread(void*, void*, void*)
         s_plant->set_params(p);
     }
 
+    // E3: enable DWT cycle counter + self-check (no-op unless CONFIG_HDV_PLANT_TIMING).
+    // Done here, before the periodic timer is armed, never inside the loop.
+    PLANT_TIMING_INIT();
+
     k_timer_start(&plant_timer, K_MSEC(10), K_MSEC(10));
 
     while (true) {
         k_sem_take(&plant_sem, K_FOREVER);
+        const uint32_t pt_tw = PLANT_TIMING_NOW();   // E3: release stamp
 
         const uint32_t t0_cycles = k_cycle_get_32();
         const double   t_s       = k_uptime_get_32() / 1000.0;
@@ -163,11 +170,24 @@ static void plant_thread(void*, void*, void*)
         local_state = g_state;
         k_mutex_unlock(&g_state_mutex);
 
+#ifdef CONFIG_HDV_REPLAY
+        // E2: when a replay is running, the scripted command replaces `cmd`
+        // (CAN/HTTP/MQTT writes to g_cmd are ignored for its duration).
+        replay_pre_step(cmd, local_state, g_surface_mu,
+                        s_plant->params().battery_params.nominal_voltage_v);
+#endif
+
+        const uint32_t pt_ts0 = PLANT_TIMING_NOW();
         s_plant->step(local_state, cmd, DT_S);
+        const uint32_t pt_ts1 = PLANT_TIMING_NOW();
 
         k_mutex_lock(&g_state_mutex, K_FOREVER);
         g_state = local_state;
         k_mutex_unlock(&g_state_mutex);
+
+#ifdef CONFIG_HDV_REPLAY
+        replay_post_step(local_state, cmd);
+#endif
 
         // ── Loop timing + overrun detection ───────────────────────────────────
         const uint32_t dt_cycles = k_cycle_get_32() - t0_cycles;
@@ -186,6 +206,9 @@ static void plant_thread(void*, void*, void*)
 
         // ── CAN TX ────────────────────────────────────────────────────────────
         can_tx_send_all(local_state, t_s, loop_us);
+
+        // E3: record this iteration (cycle reads + integer ops only).
+        PLANT_TIMING_RECORD(pt_tw, pt_ts0, pt_ts1, PLANT_TIMING_NOW());
 
         // ── Stroke hardware watchdog via watchdog_thread semaphore ────────────
 #ifdef CONFIG_WATCHDOG

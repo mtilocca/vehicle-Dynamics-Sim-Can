@@ -1,0 +1,45 @@
+\section{Introduction}\label{sec:intro}
+
+Developing controllers for heavy-duty electric vehicles (HDEVs) needs a plant
+that is both physically plausible and available early, long before a vehicle is.
+Commercial vehicle-dynamics suites document real-time and HIL operation
+\cite{carsim2026,trucksim2026,carmaker2026,dspaceasm2026}, but the vendor pages we
+read state neither prices nor microcontroller-class targets. The open simulators and
+testbeds we found are aimed at perception and planning, or are scale models
+\cite{dosovitskiy2017carla,okelly2020f1tenth}, and low-cost HIL set-ups target
+education, small platforms or powertrain loops \cite{krauss2016raspberry,essa2023lowcost}
+(Section~\ref{sec:background}).
+\todo{``Expensive'' and ``closed'' are not claimed: no price or licence terms were found.
+Source prices and licence terms with dated citations before using either word.}
+
+This paper describes a simulator built around one design decision: the plant
+core is a single C++ code base that is compiled twice, once for Linux (SIL, used
+with a Linux controller over SocketCAN) and once for a Cortex-M7 microcontroller
+(STM32H753ZI, Zephyr RTOS) where it runs in a 10\,ms timer-driven thread
+and talks CAN through the on-chip FDCAN peripheral.
+
+\subsection*{Contributions, as far as the current evidence supports them}
+\begin{enumerate}
+\item \textbf{Architecture.} A visitor-pattern plant state with priority-ordered
+subsystems and a CAN map from which frame (de)serialisation is generated, shared
+between the host and the MCU build (Sec.~\ref{sec:arch}). This is a description
+of the implemented design; its portability benefit is argued, not
+quantified.
+\item \textbf{Verification of the host plant.} Analytical tests and an
+independent re-implementation show that the code implements its documented
+equations to within a small error, and that a number of documentation/code
+differences and parameter issues exist (Sec.~\ref{sec:verification}).
+\item \textbf{On-target timing evidence.} Observed step and iteration times and
+release jitter of the plant loop on the MCU over 10 minutes, idle and under HTTP load, in CAN loopback
+(Sec.~\ref{sec:realtime}). These are measurements, not WCET bounds.
+\end{enumerate}
+\todo{Contributions deliberately \emph{not} claimed yet: SIL/HIL equivalence (E2 not run),
+closed-loop control over a physical CAN bus (not wired), validation against vehicle
+data (none), cost/energy advantages (not measured). Add each as a contribution only
+when the corresponding experiment exists; see NOTES\_FOR\_AUTHORS.md.}
+
+The remainder of the paper is organised as follows: Sec.~\ref{sec:background}
+positions the work, Sec.~\ref{sec:arch} and \ref{sec:models} describe the system and
+models, Sec.~\ref{sec:verification} and \ref{sec:realtime} report verification and
+timing, Sec.~\ref{sec:cost} is reserved for cost and sustainability, and
+Sec.~\ref{sec:limits} lists limitations and future work.

@@ -1,6 +1,6 @@
 # Web UI & HTTP API
 
-The board serves its own dashboard over HTTPS (`https://192.168.1.80`). The UI is a small
+The board serves its own dashboard over plain HTTP (`http://192.168.1.80`, port 80, **no login and no TLS**: for a trusted LAN only). The UI is a small
 TypeScript single-page app built with Vite, embedded in the firmware image at build time. No
 file system, no external server, and no framework: the whole bundle is about 17 KB.
 
@@ -39,7 +39,7 @@ flowchart LR
     end
     subgraph fw["Firmware image"]
         INC["webui_*.inc<br/>(generate_inc_file_for_target)"]
-        SRV["http_tid<br/>raw-socket HTTPS server"]
+        SRV["http_tid<br/>raw-socket HTTP server"]
     end
     BR["Browser"]
 
@@ -47,17 +47,15 @@ flowchart LR
     DIST -- "CMake embeds" --> INC
     INC --> SRV
     BR -- "GET /app.js /app.css (public)" --> SRV
-    BR -- "GET /dash /ota (auth) → index.html" --> SRV
-    BR -- "GET /api/state, /api/system (auth)" --> SRV
-    BR -- "GET /dash?steer=… (auth) → 204" --> SRV
+    BR -- "GET /dash /ota → index.html" --> SRV
+    BR -- "GET /api/state, /api/system" --> SRV
+    BR -- "GET /dash?steer=… → 204" --> SRV
 ```
 
 - `index.html` is the same shell for `/dash` and `/ota`. `main.ts` reads `location.pathname`
   and mounts the dashboard or the OTA view.
-- The login page is separate, a small server-rendered HTML form (`http_page.cpp`). It sets the
-  session cookie, then redirects to `/dash`.
+- There is no login page: `/`, `/login` and `/logout` redirect to `/dash`.
 - The UI polls `/api/state` every 2 s and `/api/system` every 5 s.
-- A request that returns **401** sends the browser back to the login page.
 
 ### Source layout
 
@@ -76,9 +74,8 @@ webui/
 zephyr/src/http/
 ├── http_server.cpp       accept loop, routing
 ├── http_cmd.cpp          request parsing, apply_web_cmd()
-├── http_page.cpp         login page, /api/state, /api/system, embedded assets
+├── http_page.cpp         /api/state, /api/system, embedded assets
 ├── http_ota.cpp          /api/firmware, /api/reboot
-├── http_session.cpp      session cookies
 └── http_internal.hpp
 ```
 
@@ -86,22 +83,20 @@ zephyr/src/http/
 
 ## HTTP API
 
-All endpoints except the login page and the static assets require authentication: either a
-valid session cookie (`sid=…`, set by `POST /login`) or `Authorization: Bearer <token>`.
+No endpoint requires authentication. Anyone who can reach the board can send commands and upload
+firmware, so keep it on an isolated network. MCUboot still verifies the image signature.
 
-| Method | Path | Auth | Response |
-|--------|------|------|----------|
-| GET | `/`, `/login` | no | Login page |
-| POST | `/login` | no | `token=<hex>` body; sets session cookie, redirects to `/dash` |
-| GET | `/logout` | no | Invalidates the session, redirects to `/` |
-| GET | `/app.js`, `/app.css` | no | Embedded UI assets (contain no secrets) |
-| GET | `/dash` | yes | UI shell (`index.html`) |
-| GET | `/dash?<params>` | yes | Applies the command, returns **204** |
-| GET | `/ota` | yes | UI shell, OTA view |
-| GET | `/api/state` | yes | Plant, command, CAN and MQTT telemetry (JSON) |
-| GET | `/api/system` | yes | Threads, memory map, MQTT broker settings (JSON) |
-| POST | `/api/firmware` | yes | Raw `zephyr.signed.bin` body, streamed to slot1 |
-| POST | `/api/reboot` | yes | Cold reboot into MCUboot to apply the update |
+| Method | Path | Response |
+|--------|------|----------|
+| GET | `/`, `/login`, `/logout` | Redirect to `/dash` |
+| GET | `/app.js`, `/app.css` | Embedded UI assets |
+| GET | `/dash` | UI shell (`index.html`) |
+| GET | `/dash?<params>` | Applies the command, returns **204** |
+| GET | `/ota` | UI shell, OTA view |
+| GET | `/api/state` | Plant, command, CAN and MQTT telemetry (JSON) |
+| GET | `/api/system` | Threads, memory map, MQTT broker settings (JSON) |
+| POST | `/api/firmware` | Raw `zephyr.signed.bin` body, streamed to slot1 |
+| POST | `/api/reboot` | Cold reboot into MCUboot to apply the update |
 
 ### Command parameters (`GET /dash?…`)
 
@@ -167,7 +162,7 @@ and the command parameters, so the whole UI, including the OTA view, can be exer
 hardware. To point the dev server at a real board instead:
 
 ```bash
-HDV_PROXY=https://192.168.1.80 HDV_COOKIE="sid=<session cookie>" npm run dev
+HDV_PROXY=http://192.168.1.80 npm run dev
 ```
 
 !!! note "Dev server ≠ production bundle"
@@ -184,18 +179,17 @@ builds the UI first.
 
 | Constraint | Detail |
 |------------|--------|
-| One request at a time | `http_tid` is a single thread. Every request is a new TLS connection (`Connection: close`) with an ECDHE-RSA handshake. |
-| TLS contexts | Listen (1) + accepted (2) + MQTTS client (1) + headroom (1). |
+| One request at a time | `http_tid` is a single thread. Every request is a new TCP connection (`Connection: close`). |
 | Image budget | The UI adds about 17 KB of flash (not compressed in the image). |
-| Assets are public | `/app.js` and `/app.css` need no login; never put secrets in the UI source. |
+| No authentication | Everything is open on the LAN; never put secrets in the UI source. |
 
 ---
 
 ## Planned: WebSocket transport
 
 Not implemented yet. Because of the constraints above, polling and per-command connections cost a
-TLS handshake each. The plan is one persistent WebSocket for telemetry push and command input,
-which would also remove the per-command handshake from the 300 ms command hold. A related
+TCP connection each. The plan is one persistent WebSocket for telemetry push and command input,
+which would also remove the per-command connection setup from the 300 ms command hold. A related
 project, `embedded_sim`, already serves telemetry over a WebSocket (`/ws`) from Zephyr's HTTP
 server; this firmware uses a hand-written socket server, so the upgrade handshake and framing
 would have to be added there. The handshake overhead has not been measured on this board, so

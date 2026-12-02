@@ -1,19 +1,18 @@
 // zephyr/src/shell/debug_cmds.cpp
 // Zephyr shell commands for runtime inspection and control.
 //
-// Security: destructive commands (plant reset, plant inject, can tx_test)
-// require 'login <token>' first. Token matches HDV_API_TOKEN from http_auth.hpp.
+// No login: the UART console is trusted (physical access) and the web server is
+// also open, so the shell has no lock any more.
 //
 // Commands:
-//   login <token>         — unlock destructive commands
 //   plant state           — dump all PlantState fields
 //   plant mu <val>        — change surface friction coefficient
-//   plant reset           — zero plant state (requires login)
-//   plant inject ...      — inject actuator cmd (requires login)
+//   plant reset           — zero plant state
+//   plant inject ...      — inject actuator cmd
 //   can stats             — TX/RX frame counts
 //   can rx_frame          — last decoded ACTUATOR_CMD_1
 //   can map               — dump static CAN frame table
-//   can tx_test ...       — send test frame (requires login)
+//   can tx_test ...       — send test frame
 //   can timeout <ms>      — set CAN RX watchdog timeout
 //   stats                 — system health snapshot
 //   mem                   — heap usage
@@ -28,12 +27,14 @@
 #include <zephyr/net/net_if.h>
 #include <zephyr/sys/atomic.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "plant/plant_main/plant_state.hpp"
 #include "sim/actuator_cmd.hpp"
 #include "can/can_map_static.hpp"
-#include "http_auth.hpp"   // HDV_API_TOKEN
+#include "plant/plant_timing.hpp"   // CONFIG_HDV_PLANT_TIMING
+#include "plant/replay.hpp"          // CONFIG_HDV_REPLAY
 
 LOG_MODULE_DECLARE(hdv_sim, LOG_LEVEL_INF);
 
@@ -56,37 +57,6 @@ struct SysStats {
 };
 extern SysStats       g_sys_stats;
 extern struct k_mutex g_stats_mutex;
-
-// ── Shell auth state ──────────────────────────────────────────────────────────
-static bool g_shell_unlocked = false;
-
-static bool require_login(const struct shell* sh) {
-    if (!g_shell_unlocked) {
-        shell_error(sh, "Locked — run 'login <token>' first");
-        return false;
-    }
-    return true;
-}
-
-// ── login ─────────────────────────────────────────────────────────────────────
-static int cmd_login(const struct shell* sh, size_t argc, char** argv)
-{
-    if (argc < 2) {
-        shell_error(sh, "Usage: login <token>");
-        return -EINVAL;
-    }
-    if (strncmp(argv[1], HDV_API_TOKEN, strlen(HDV_API_TOKEN)) == 0 &&
-        strlen(argv[1]) == strlen(HDV_API_TOKEN)) {
-        g_shell_unlocked = true;
-        shell_print(sh, "Shell unlocked — destructive commands enabled");
-    } else {
-        shell_error(sh, "Invalid token");
-        g_shell_unlocked = false;
-        return -EACCES;
-    }
-    return 0;
-}
-SHELL_CMD_REGISTER(login, NULL, "Unlock destructive commands", cmd_login);
 
 // ── plant state ───────────────────────────────────────────────────────────────
 static int cmd_plant_state(const struct shell* sh, size_t argc, char** argv)
@@ -137,7 +107,6 @@ static int cmd_plant_mu(const struct shell* sh, size_t argc, char** argv)
 static int cmd_plant_reset(const struct shell* sh, size_t argc, char** argv)
 {
     (void)argc; (void)argv;
-    if (!require_login(sh)) return -EACCES;
 
     k_mutex_lock(&g_state_mutex, K_FOREVER);
     g_state = plant::PlantState{};
@@ -151,7 +120,6 @@ static int cmd_plant_reset(const struct shell* sh, size_t argc, char** argv)
 
 static int cmd_plant_inject(const struct shell* sh, size_t argc, char** argv)
 {
-    if (!require_login(sh)) return -EACCES;
 
     if (argc < 4) {
         shell_print(sh, "Usage: plant inject <steer_deg> <torque_nm> <brake_pct> [enable=1]");
@@ -192,8 +160,8 @@ static int cmd_plant_inject(const struct shell* sh, size_t argc, char** argv)
 SHELL_STATIC_SUBCMD_SET_CREATE(plant_cmds,
     SHELL_CMD(state,  NULL, "Dump plant state",                    cmd_plant_state),
     SHELL_CMD(mu,     NULL, "Set surface mu",                      cmd_plant_mu),
-    SHELL_CMD(reset,  NULL, "Reset plant state (requires login)",  cmd_plant_reset),
-    SHELL_CMD(inject, NULL, "Inject actuator cmd (requires login)", cmd_plant_inject),
+    SHELL_CMD(reset,  NULL, "Reset plant state",  cmd_plant_reset),
+    SHELL_CMD(inject, NULL, "Inject actuator cmd", cmd_plant_inject),
     SHELL_SUBCMD_SET_END
 );
 SHELL_CMD_REGISTER(plant, &plant_cmds, "Plant model commands", NULL);
@@ -242,7 +210,6 @@ extern "C" int can_tx_test_frame(double steer_deg, double torque_nm,
 
 static int cmd_can_tx_test(const struct shell* sh, size_t argc, char** argv)
 {
-    if (!require_login(sh)) return -EACCES;
 
     double steer  = (argc > 1) ? strtod(argv[1], nullptr) : 10.0;
     double torque = (argc > 2) ? strtod(argv[2], nullptr) : 50000.0;
@@ -297,7 +264,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(can_cmds,
     SHELL_CMD(stats,    NULL, "CAN TX/RX counters",                  cmd_can_stats),
     SHELL_CMD(rx_frame, NULL, "Last decoded actuator cmd",            cmd_can_rx_frame),
     SHELL_CMD(map,      NULL, "Dump static CAN frame map",            cmd_can_map),
-    SHELL_CMD(tx_test,  NULL, "Send test frame (requires login)",     cmd_can_tx_test),
+    SHELL_CMD(tx_test,  NULL, "Send test frame",     cmd_can_tx_test),
     SHELL_CMD(timeout,  NULL, "Get/set CAN RX watchdog timeout (ms)", cmd_can_timeout),
     SHELL_SUBCMD_SET_END
 );
@@ -418,7 +385,7 @@ static int cmd_network_mac(const struct shell* sh, size_t argc, char** argv)
                 ll->addr[0], ll->addr[1], ll->addr[2],
                 ll->addr[3], ll->addr[4], ll->addr[5]);
     shell_print(sh, "IP  : 192.168.1.80");
-    shell_print(sh, "Port: 443  (https://192.168.1.80)");
+    shell_print(sh, "Port: 80   (http://192.168.1.80)");
     return 0;
 }
 
@@ -483,3 +450,149 @@ SHELL_STATIC_SUBCMD_SET_CREATE(mqtt_cmds,
     SHELL_SUBCMD_SET_END
 );
 SHELL_CMD_REGISTER(mqtt, &mqtt_cmds, "MQTT client commands", NULL);
+
+
+// ── timing (E3) — CONFIG_HDV_PLANT_TIMING ────────────────────────────────────
+#ifdef CONFIG_HDV_PLANT_TIMING
+
+static void pt_us(char* out, size_t n, int64_t cyc, uint32_t cps)
+{
+    const int64_t ns  = (cyc * 1000000000LL) / (int64_t)cps;
+    const int64_t a   = ns < 0 ? -ns : ns;
+    snprintf(out, n, "%s%lld.%03lld", ns < 0 ? "-" : "", (long long)(a / 1000), (long long)(a % 1000));
+}
+
+static int cmd_timing(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    static PlantTiming t;                 // static: keeps the shell stack small
+    plant_timing_snapshot(&t);
+    char a[24], b[24], c[24];
+    const uint32_t cps = t.cyc_per_sec ? t.cyc_per_sec : 1;
+
+    shell_print(sh, "--- Plant timing (DWT) ---");
+    shell_print(sh, "cyc_per_sec=%u  period_cyc=%u  calib_cyc_per_10ms=%u",
+                t.cyc_per_sec, t.period_cyc, t.calib_cyc_per_10ms);
+    shell_print(sh, "samples=%u  periods=%u", t.n, t.per_n);
+    if (t.n == 0) { shell_print(sh, "(no samples yet)"); return 0; }
+
+    pt_us(a, sizeof a, t.step_min, cps);
+    pt_us(b, sizeof b, (int64_t)(t.step_sum / t.n), cps);
+    pt_us(c, sizeof c, t.step_max, cps);
+    shell_print(sh, "step_us   min=%s mean=%s max=%s", a, b, c);
+    pt_us(a, sizeof a, t.iter_min, cps);
+    pt_us(b, sizeof b, (int64_t)(t.iter_sum / t.n), cps);
+    pt_us(c, sizeof c, t.iter_max, cps);
+    shell_print(sh, "iter_us   min=%s mean=%s max=%s", a, b, c);
+    if (t.per_n > 0) {
+        pt_us(a, sizeof a, t.jit_min, cps);
+        pt_us(b, sizeof b, (int64_t)(t.jit_abs_sum / t.per_n), cps);
+        pt_us(c, sizeof c, t.jit_max, cps);
+        shell_print(sh, "jitter_us min=%s mean_abs=%s max=%s  (period - 10 ms)", a, b, c);
+        pt_us(a, sizeof a, t.phase_min, cps);
+        pt_us(c, sizeof c, t.phase_max, cps);
+        shell_print(sh, "phase_us  min=%s max=%s  (vs ideal grid anchored at first sample)", a, c);
+    }
+    shell_print(sh, "deadline_miss=%u (step > 10 ms)  iter_over=%u (iteration > 10 ms)  missed_release=%u",
+                t.deadline_miss, t.iter_over, t.missed_release);
+    return 0;
+}
+
+static int cmd_timing_hist(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    static PlantTiming t;
+    plant_timing_snapshot(&t);
+    shell_print(sh, "--- step_us histogram (samples=%u) ---", t.n);
+    for (int i = 0; i < PT_NBINS; i++) {
+        if (i == 0)
+            shell_print(sh, "  [      0, %5u) : %u", PT_EDGES_US[0], t.hist[0]);
+        else if (i < PT_NEDGES)
+            shell_print(sh, "  [%7u, %5u) : %u", PT_EDGES_US[i - 1], PT_EDGES_US[i], t.hist[i]);
+        else
+            shell_print(sh, "  [%7u,   inf) : %u", PT_EDGES_US[PT_NEDGES - 1], t.hist[i]);
+    }
+    return 0;
+}
+
+static int cmd_timing_reset(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    plant_timing_reset();
+    shell_print(sh, "timing statistics cleared");
+    return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(timing_cmds,
+    SHELL_CMD(hist,  NULL, "Step-time histogram",            cmd_timing_hist),
+    SHELL_CMD(reset, NULL, "Clear timing statistics",        cmd_timing_reset),
+    SHELL_SUBCMD_SET_END
+);
+SHELL_CMD_REGISTER(timing, &timing_cmds, "Plant loop timing (DWT)", cmd_timing);
+
+#endif // CONFIG_HDV_PLANT_TIMING
+
+// ── replay (E2) — CONFIG_HDV_REPLAY ──────────────────────────────────────────
+#ifdef CONFIG_HDV_REPLAY
+
+static int cmd_replay_start(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    if (replay_state() == REPLAY_RUNNING) { shell_print(sh, "replay already running"); return -EBUSY; }
+    replay_request_start();
+    shell_print(sh, "replay armed: %u table rows, last step %u, buffer %u steps",
+                (unsigned)replay_table_rows(), (unsigned)replay_last_step(),
+                (unsigned)CONFIG_HDV_REPLAY_MAX_STEPS);
+    return 0;
+}
+
+static int cmd_replay_stop(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    replay_request_stop();
+    shell_print(sh, "replay stop requested");
+    return 0;
+}
+
+static int cmd_replay_status(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    static const char* const names[] = { "idle", "running", "done" };
+    shell_print(sh, "replay: %s  recorded=%u  table_rows=%u  last_step=%u",
+                names[replay_state()], (unsigned)replay_recorded(),
+                (unsigned)replay_table_rows(), (unsigned)replay_last_step());
+    return 0;
+}
+
+static int cmd_replay_dump(const struct shell* sh, size_t argc, char** argv)
+{
+    (void)argc; (void)argv;
+    if (replay_state() == REPLAY_RUNNING) { shell_error(sh, "replay still running"); return -EBUSY; }
+    const size_t n = replay_recorded();
+    const ReplayRec* b = replay_buffer();
+    shell_print(sh, "#REPLAY_BEGIN rows=%u dt_s=0.01", (unsigned)n);
+    shell_print(sh, "step,t_s,x_m,y_m,yaw_rad,v_mps,vy_mps,yaw_rate_radps,a_long_mps2,a_lat_mps2,"
+                    "steer_virtual_rad,batt_soc_pct,cmd_steer_deg,cmd_torque_nm,cmd_brake_pct");
+    for (size_t i = 0; i < n; i++) {
+        const ReplayRec& r = b[i];
+        shell_print(sh, "%u,%.2f,%.6f,%.6f,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g",
+                    (unsigned)r.step, (double)r.step * 0.01, r.x_m, r.y_m,
+                    (double)r.yaw_rad, (double)r.v_mps, (double)r.vy_mps,
+                    (double)r.yaw_rate_radps, (double)r.a_long_mps2, (double)r.a_lat_mps2,
+                    (double)r.steer_virtual_rad, (double)r.batt_soc_pct,
+                    (double)r.cmd_steer_deg, (double)r.cmd_torque_nm, (double)r.cmd_brake_pct);
+    }
+    shell_print(sh, "#REPLAY_END");
+    return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(replay_cmds,
+    SHELL_CMD(start,  NULL, "Start scripted replay", cmd_replay_start),
+    SHELL_CMD(stop,   NULL, "Stop replay",                            cmd_replay_stop),
+    SHELL_CMD(status, NULL, "Replay status",                          cmd_replay_status),
+    SHELL_CMD(dump,   NULL, "Dump recorded state log as CSV",         cmd_replay_dump),
+    SHELL_SUBCMD_SET_END
+);
+SHELL_CMD_REGISTER(replay, &replay_cmds, "E2 scripted replay", NULL);
+
+#endif // CONFIG_HDV_REPLAY
